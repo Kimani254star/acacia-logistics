@@ -1,0 +1,105 @@
+
+    :root {
+      --brand-color: #1d4ed8;
+      --brand-hover: #1e40af;
+      --app-font: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: var(--app-font);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #e8f0f9;
+      color: #0f172a;
+      font-family: var(--app-font);
+    }
+
+    .brand-bg { background-color: var(--brand-color); }
+    .brand-bg:hover { background-color: var(--brand-hover); }
+    .brand-text { color: var(--brand-color); }
+    .brand-border { border-color: var(--brand-color); }
+
+    /* Frosted glass surfaces */
+    .glass {
+      background: rgba(255, 255, 255, 0.80);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.90);
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
+    }
+
+    .glass-strong {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 12px 36px rgba(15, 23, 42, 0.12);
+    }
+
+    /* Full-screen Split-Panel Auth */
+    .auth-left-panel {
+      background: #2563eb;
+      position: relative;
+      overflow: hidden;
+    }
+    .auth-circle-1, .auth-circle-2 {
+      position: absolute; border-radius: 9999px; pointer-events: none;
+      background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.45), rgba(255,255,255,.08) 70%);
+    }
+    .auth-circle-1 { width: 170px; height: 170px; left: -40px; bottom: -60px; }
+    .auth-circle-2 { width: 170px; height: 170px; right: -55px; bottom: 30px; }
+    .auth-serif {
+      font-family: 'Playfair Display', Georgia, serif !important;
+    }
+
+    /* Subtle pulse dot */
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.65; }
+    }
+    .pulse-dot { animation: pulseDot 1.8s infinite; }
+
+    /* Custom sleek scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.55); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.75); }
+
+    /* Active nav rail item */
+    .nav-btn.active {
+      background: var(--brand-color);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(29, 78, 216, 0.25);
+    }
+    .nav-btn.active i { color: #ffffff; }
+
+    /* 3D canvas fills viewport */
+    #three-container canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      outline: none;
+    }
+
+    /* Interactive Hotspot Pins over Real Warehouse Photo */
+    @keyframes hotspotPing {
+      0% { transform: scale(1); opacity: 0.85; }
+      70% { transform: scale(2.1); opacity: 0; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .hotspot-ring {
+      animation: hotspotPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    .hotspot-pin.active .hotspot-dot {
+      transform: scale(1.2);
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.95), 0 8px 20px rgba(29, 78, 216, 0.45);
+    }
+  

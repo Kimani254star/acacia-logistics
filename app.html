@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acacia Logistics — 3D Isometric Warehouse Logistics OS</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter + all web-available fonts from A–Y selector -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Lato:wght@400;700&family=Merriweather:wght@400;700&family=Montserrat:wght@400;600;700&family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;700&family=Nunito:wght@400;600;700&family=Open+Sans:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Poppins:wght@400;600;700&family=Quicksand:wght@400;600;700&family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;600&display=swap" rel="stylesheet" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- Three.js & OrbitControls (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <link rel="icon" href="favicon-32.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="select-none">
+
+  <!-- ================= FULL-VIEWPORT APP SHELL ================= -->
+  <div class="w-screen h-screen flex flex-col overflow-hidden relative">
+
+    <!-- TOP BAR -->
+    <header class="h-14 shrink-0 glass-strong border-b border-slate-200/80 px-3 sm:px-4 flex items-center justify-between gap-2 z-30">
+      <!-- Left: Mobile Sidebar Toggle + Brand -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <button id="toggle-sidebar-btn" title="Toggle Navigation" class="p-2 rounded-xl hover:bg-slate-100 text-slate-700 transition cursor-pointer">
+          <i data-lucide="panel-left" class="w-4 h-4"></i>
+        </button>
+        <div class="flex items-center gap-2 min-w-0">
+<img class="acx-logo w-9 h-9 rounded-lg bg-white object-contain shrink-0" alt="Acacia logo">
+          <div class="leading-tight truncate">
+            <div id="topbar-brand" class="text-sm font-extrabold tracking-tight text-slate-900 truncate">Acacia Logistics</div>
+            <div class="text-[10px] font-semibold text-slate-500 hidden sm:block">3D Logistics OS</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center: Global Search -->
+      <div class="hidden md:flex items-center gap-2 bg-white/90 border border-slate-200/90 rounded-xl px-3 py-1.5 w-64 lg:w-80">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+        <input id="global-search" type="text" placeholder="Search trucks, forklifts, SKUs, shipments..." class="bg-transparent text-xs text-slate-700 outline-none w-full" />
+      </div>
+
+      <!-- Right: A–Y Font Picker + Hub Selector + Live Badge + Profile -->
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="hidden lg:flex items-center gap-1.5 bg-white/90 border border-slate-200/90 rounded-xl px-2.5 py-1.5">
+          <span class="text-[11px] font-bold text-slate-500">Aa</span>
+          <select id="topbar-font-selector" title="Change global font (A–Y)" class="bg-transparent text-xs font-semibold text-slate-700 outline-none cursor-pointer max-w-[130px]"></select>
+        </div>
+
+        <select id="hub-selector" class="hidden sm:block bg-white/90 border border-slate-200/90 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none cursor-pointer">
+          <option value="Main Hub">Main Hub</option>
+        </select>
+
+        <div id="live-status-pill" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200/90 text-emerald-700 text-[11px] font-bold">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 pulse-dot"></span>
+          <span id="live-status-text">Live</span>
+        </div>
+
+        <button data-view="settings" title="Settings &amp; Data" class="nav-btn p-2 rounded-xl hover:bg-slate-100 text-slate-700 transition cursor-pointer">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+
+        <button id="open-auth-btn" title="Account / Login" class="flex items-center gap-2 pl-2 border-l border-slate-200/90 hover:opacity-85 transition cursor-pointer text-left">
+          <div id="profile-avatar" class="w-8 h-8 rounded-full brand-bg text-white flex items-center justify-center text-[11px] font-bold shadow-sm">G</div>
+          <div class="hidden xl:block leading-tight">
+            <div id="profile-name" class="text-xs font-bold text-slate-800">Guest</div>
+            <div id="profile-role" class="text-[10px] text-slate-500">Admin</div>
+          </div>
+        </button>
+      </div>
+    </header>
+
+    <!-- BODY: LEFT NAV RAIL + MAIN CONTENT -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+      <!-- COLLAPSIBLE LEFT NAVIGATION RAIL -->
+      <aside id="left-sidebar" class="w-16 shrink-0 glass-strong border-r border-slate-200/80 flex flex-col justify-between p-2 z-20 transition-all duration-200">
+        <div class="flex flex-col gap-1.5">
+          <div class="sidebar-label hidden px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Workspace</div>
+          <button data-view="yard" class="nav-btn active flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100/90 transition cursor-pointer">
+            <i data-lucide="boxes" class="w-4 h-4 shrink-0"></i>
+            <span class="sidebar-label hidden truncate">Live 3D Yard</span>
+          </button>
+          <button data-view="inventory" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100/90 transition cursor-pointer">
+            <i data-lucide="package" class="w-4 h-4 shrink-0"></i>
+            <span class="sidebar-label hidden truncate">Inventory &amp; SKUs</span>
+          </button>
+          <button data-view="shipments" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100/90 transition cursor-pointer">
+            <i data-lucide="truck" class="w-4 h-4 shrink-0"></i>
+            <span class="sidebar-label hidden truncate">Shipments &amp; Orders</span>
+          </button>
+          <button data-view="fleet" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100/90 transition cursor-pointer">
+            <i data-lucide="warehouse" class="w-4 h-4 shrink-0"></i>
+            <span class="sidebar-label hidden truncate">Fleet &amp; Docks</span>
+          </button>
+          <button data-view="analytics" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100/90 transition cursor-pointer">
+            <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+            <span class="sidebar-label hidden truncate">Analytics &amp; Reports</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- MAIN VIEW CONTAINER -->
+      <main class="flex-1 relative overflow-hidden">
+
+        <!-- ========== VIEW 1: LIVE 3D YARD ========== -->
+        <section id="view-yard" class="view-section absolute inset-0 overflow-hidden bg-slate-200">
+          <!-- Real Warehouse Photo Stage with Zoom & Pan -->
+          <div id="photo-yard-stage" class="relative w-full h-full overflow-hidden flex items-center justify-center">
+            <div id="photo-zoom-wrapper" class="relative w-full h-full transition-transform duration-300 ease-out origin-center">
+              <img
+                id="warehouse-real-photo"
+                src="https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1920&q=85"
+                onerror="this.onerror=null;this.src='https://placehold.co/1920x1080/cbd5e1/1e293b?text=Warehouse+Live+Yard+Photo'"
+                alt="Live Warehouse Yard"
+                class="w-full h-full object-cover select-none pointer-events-none"
+              />
+              <!-- Subtle daylight tint so frosted-glass cards pop cleanly -->
+              <div class="absolute inset-0 bg-gradient-to-t from-slate-900/20 via-transparent to-slate-900/10 pointer-events-none"></div>
+
+              <!-- Interactive Live Hotspot Pins positioned over trucks & forklifts -->
+              <div id="yard-hotspots" class="absolute inset-0 z-10">
+                <!-- Pins appear here once real vehicles are added -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Top-Left Floating KPI Strip -->
+          <div class="absolute top-3 left-3 flex flex-wrap gap-2.5 z-10 pointer-events-none">
+            <div class="glass-strong rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 pointer-events-auto">
+              <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+                <i data-lucide="package" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="text-[10px] font-semibold text-slate-500">Stock on hand</div>
+                <div id="kpi-stock" class="text-sm font-extrabold text-slate-900">0</div>
+              </div>
+            </div>
+            <div class="glass-strong rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 pointer-events-auto">
+              <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="truck" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="text-[10px] font-semibold text-slate-500">Trucks on site</div>
+                <div id="kpi-trucks" class="text-sm font-extrabold text-slate-900">0</div>
+              </div>
+            </div>
+            <div class="glass-strong rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 pointer-events-auto">
+              <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                <i data-lucide="clock" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="text-[10px] font-semibold text-slate-500">Pending orders</div>
+                <div id="kpi-pending" class="text-sm font-extrabold text-slate-900">0</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="yard-views" class="absolute top-24 left-3 flex gap-1 glass-strong rounded-2xl p-1 z-10"><button type="button" data-yard="inside" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Inside</button><button type="button" data-yard="docks" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Loading docks</button><button type="button" data-yard="aerial" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Aerial</button><button type="button" data-yard="gate" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Gate</button></div>
+          <!-- Vertical 3D Toolbar (Tucked directly beside top-right Inspector Card) -->
+          <div class="absolute right-[19rem] top-3 hidden sm:flex glass rounded-2xl p-1 flex-col gap-1 z-10">
+            <button id="btn-reset-cam" title="Reset Camera" class="p-2 rounded-xl hover:bg-white text-slate-700 transition cursor-pointer"><i data-lucide="home" class="w-3.5 h-3.5"></i></button>
+            <button id="btn-zoom-in" title="Zoom In" class="p-2 rounded-xl hover:bg-white text-slate-700 transition cursor-pointer"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
+            <button id="btn-zoom-out" title="Zoom Out" class="p-2 rounded-xl hover:bg-white text-slate-700 transition cursor-pointer"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
+            <button id="btn-toggle-rotate" title="Auto-Rotate" class="p-2 rounded-xl hover:bg-white text-slate-700 transition cursor-pointer"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
+            <button id="btn-toggle-follow" title="Follow Selected Asset" class="p-2 rounded-xl hover:bg-white text-slate-700 transition cursor-pointer"><i data-lucide="crosshair" class="w-3.5 h-3.5"></i></button>
+          </div>
+
+          <!-- Bottom-Left Floating Shipment Tracking Timeline + Secondary Card -->
+          <div class="absolute bottom-3 left-3 right-3 lg:right-auto flex items-end gap-2.5 z-10">
+            <div class="glass-strong rounded-2xl p-3 flex-1 lg:flex-none lg:w-[460px]">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="route" class="w-4 h-4 brand-text"></i>
+                  <span class="text-xs font-extrabold text-slate-900">Shipment Tracking</span>
+                  <span id="hud-ship-id" class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">—</span>
+                </div>
+                <span id="hud-ship-route" class="text-[11px] font-semibold text-slate-500 truncate">No shipments yet</span>
+              </div>
+              <div id="hud-ship-steps" class="grid grid-cols-5 gap-1.5 text-center text-[10px]"></div>
+            </div>
+          </div>
+
+          <!-- Right Floating Asset Inspector Card -->
+          <div id="inspector-card" class="hidden flex-col absolute top-3 right-3 w-72 glass-strong rounded-2xl p-3.5 gap-2.5 z-10">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <div id="insp-icon" class="w-9 h-9 rounded-xl brand-bg text-white flex items-center justify-center shrink-0"><i data-lucide="forklift" class="w-4 h-4"></i></div>
+                <div>
+                  <div class="text-xs font-extrabold text-slate-900" id="insp-name">—</div>
+                  <div class="text-[11px] text-slate-500" id="insp-operator">—</div>
+                </div>
+              </div>
+              <span id="insp-status-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="bg-white/80 rounded-xl p-2 border border-slate-200/70">
+                <div class="text-slate-400 font-medium">Battery / Fuel</div>
+                <div class="font-bold text-slate-900" id="insp-battery">82%</div>
+                <div class="w-full h-1.5 bg-slate-200 rounded-full mt-1 overflow-hidden">
+                  <div id="insp-battery-bar" class="h-full bg-emerald-500 rounded-full" style="width: 82%"></div>
+                </div>
+              </div>
+              <div class="bg-white/80 rounded-xl p-2 border border-slate-200/70">
+                <div class="text-slate-400 font-medium">Speed</div>
+                <div class="font-bold text-slate-900" id="insp-speed">—</div>
+                <div class="text-[10px] text-slate-500 mt-0.5" id="insp-zone">—</div>
+              </div>
+            </div>
+
+            <div class="text-[11px] bg-white/70 rounded-xl px-2.5 py-2 border border-slate-200/70 flex flex-col gap-1">
+              <div class="flex justify-between"><span class="text-slate-500">Task</span><span class="font-semibold text-slate-800" id="insp-task">—</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Carrying</span><span class="font-semibold text-slate-800" id="insp-cargo">—</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Site</span><span class="font-semibold text-slate-800" id="insp-site">—</span></div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-follow-asset" class="py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition cursor-pointer">Follow</button>
+              <button id="btn-send-charge" class="py-1.5 rounded-xl brand-bg text-white text-[11px] font-bold transition cursor-pointer">Send to Charge</button>
+            </div>
+          </div>
+
+          <!-- Bottom-Right Floating Docks / Fleet Mini Panel -->
+          <div class="hidden lg:flex flex-col absolute bottom-3 right-3 w-72 glass-strong rounded-2xl p-3 gap-1.5 z-10">
+            <div class="flex items-center justify-between text-xs font-extrabold text-slate-900 mb-0.5">
+              <span>Docks &amp; Active Fleet</span>
+              <span class="text-[10px] font-bold text-emerald-600">4 Bays</span>
+            </div>
+            <div id="hud-docks-list" class="flex flex-col gap-1 text-[11px]"></div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 2: INVENTORY & SKUs ========== -->
+        <section id="view-inventory" class="view-section hidden absolute inset-0 overflow-y-auto p-4 sm:p-6 bg-slate-50/95">
+          <div class="max-w-6xl mx-auto flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="text-xl font-extrabold text-slate-900">Inventory &amp; SKUs</h1>
+                <p class="text-xs text-slate-500">Live stock levels across all warehouse racks and zones.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btn-export-inv" class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+                </button>
+                <button id="btn-open-add-sku" class="px-3.5 py-2 rounded-xl brand-bg text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add SKU
+                </button>
+              </div>
+            </div>
+
+            <div class="glass-strong rounded-2xl p-3 flex flex-wrap items-center gap-2.5">
+              <input id="inv-search" type="text" placeholder="Filter by SKU or product name..." class="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-blue-500" />
+              <select id="inv-cat-filter" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none cursor-pointer">
+                <option value="All">All Categories</option>
+                <option value="Electronics">Electronics</option>
+                <option value="Apparel">Apparel</option>
+                <option value="Food & Bev">Food &amp; Bev</option>
+                <option value="Hardware">Hardware</option>
+              </select>
+            </div>
+
+            <div class="glass-strong rounded-2xl overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="bg-slate-100/90 text-slate-600 uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th class="px-4 py-3 font-bold">SKU</th>
+                      <th class="px-4 py-3 font-bold">Item Name</th>
+                      <th class="px-4 py-3 font-bold">Category</th>
+                      <th class="px-4 py-3 font-bold">Zone</th>
+                      <th class="px-4 py-3 font-bold">Stock Qty</th>
+                      <th class="px-4 py-3 font-bold">Status</th>
+                      <th class="px-4 py-3 font-bold text-right">Adjust</th>
+                    </tr>
+                  </thead>
+                  <tbody id="inv-table-body" class="divide-y divide-slate-200/70 bg-white/80"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 3: SHIPMENTS & ORDERS ========== -->
+        <section id="view-shipments" class="view-section hidden absolute inset-0 overflow-y-auto p-4 sm:p-6 bg-slate-50/95">
+          <div class="max-w-6xl mx-auto flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="text-xl font-extrabold text-slate-900">Shipments &amp; Orders</h1>
+                <p class="text-xs text-slate-500">Advance orders through fulfillment stages synced to the 3D yard tracker.</p>
+              </div>
+              <button id="btn-open-add-ship" class="px-3.5 py-2 rounded-xl brand-bg text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Create Shipment
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5" id="ship-filter-tabs">
+              <button data-status="All" class="ship-tab px-3 py-1.5 rounded-xl text-xs font-bold brand-bg text-white cursor-pointer">All</button>
+              <button data-status="Order Confirmed" class="ship-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 cursor-pointer">Confirmed</button>
+              <button data-status="Picked" class="ship-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 cursor-pointer">Picked</button>
+              <button data-status="Loading" class="ship-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 cursor-pointer">Loading</button>
+              <button data-status="In Transit" class="ship-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 cursor-pointer">In Transit</button>
+              <button data-status="Delivered" class="ship-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 cursor-pointer">Delivered</button>
+            </div>
+
+            <div id="ship-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 4: FLEET & DOCKS ========== -->
+        <section id="view-fleet" class="view-section hidden absolute inset-0 overflow-y-auto p-4 sm:p-6 bg-slate-50/95">
+          <div class="max-w-6xl mx-auto flex flex-col gap-5">
+            <div>
+              <h1 class="text-xl font-extrabold text-slate-900">Fleet &amp; Docks Management</h1>
+              <p class="text-xs text-slate-500">Monitor bay utilization, toggle maintenance, and jump directly to vehicles in 3D.</p>
+            </div>
+
+            <div>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Loading Docks (1–4)</h2>
+              <div id="docks-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
+            </div>
+
+            <div>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Active Vehicles &amp; Forklifts</h2>
+              <div id="fleet-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 5: ANALYTICS & REPORTS ========== -->
+        <section id="view-analytics" class="view-section hidden absolute inset-0 overflow-y-auto p-4 sm:p-6 bg-slate-50/95">
+          <div class="max-w-6xl mx-auto flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="text-xl font-extrabold text-slate-900">Analytics &amp; Reports</h1>
+                <p class="text-xs text-slate-500">Real-time operational KPIs, throughput trends, and downloadable CSV summary.</p>
+              </div>
+              <button id="btn-export-report" class="px-3.5 py-2 rounded-xl brand-bg text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Download CSV Report
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="glass-strong rounded-2xl p-4">
+                <h3 class="text-xs font-bold text-slate-800 mb-2">Daily Shipments (Last 7 Days)</h3>
+                <div class="h-60"><canvas id="chart-throughput"></canvas></div>
+              </div>
+              <div class="glass-strong rounded-2xl p-4">
+                <h3 class="text-xs font-bold text-slate-800 mb-2">Inventory by Category</h3>
+                <div class="h-60"><canvas id="chart-categories"></canvas></div>
+              </div>
+              <div class="glass-strong rounded-2xl p-4">
+                <h3 class="text-xs font-bold text-slate-800 mb-2">Dock Utilization (%)</h3>
+                <div class="h-60"><canvas id="chart-docks"></canvas></div>
+              </div>
+              <div class="glass-strong rounded-2xl p-4">
+                <h3 class="text-xs font-bold text-slate-800 mb-2">On-Time Delivery Rate (%)</h3>
+                <div class="h-60"><canvas id="chart-ontime"></canvas></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== VIEW 6: SETTINGS & DATA ========== -->
+        <section id="view-settings" class="view-section hidden absolute inset-0 overflow-y-auto p-4 sm:p-6 bg-slate-50/95">
+          <div class="max-w-3xl mx-auto flex flex-col gap-4">
+            <div>
+              <h1 class="text-xl font-extrabold text-slate-900">Settings &amp; Data Connection</h1>
+              <p class="text-xs text-slate-500">Customize your branding, 3D warehouse color, global A–Y font family, and live API endpoint.</p>
+            </div>
+
+            <div class="glass-strong rounded-2xl p-5 flex flex-col gap-4 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Company Name</label>
+                  <input id="set-company" type="text" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-blue-500" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Active Hub Name</label>
+                  <input id="set-hub" type="text" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-blue-500" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Primary Brand Color (UI &amp; 3D Warehouse)</label>
+                  <div class="flex items-center gap-2">
+                    <input id="set-color" type="color" class="w-10 h-9 rounded-lg border border-slate-200 cursor-pointer" />
+                    <input id="set-color-hex" type="text" class="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono uppercase outline-none focus:border-blue-500" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-700 mb-1">Global Font Family (A–Y)</label>
+                  <select id="settings-font-selector" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-blue-500 cursor-pointer"></select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Optional JSON API Polling URL (not yet connected)</label>
+                <input id="set-api" type="url" placeholder="https://api.example.com/warehouse/live" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-blue-500" />
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Live Yard Background Photo URL (or upload your own image)</label>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input id="set-yard-photo-url" type="url" placeholder="https://example.com/my-warehouse.jpg" class="flex-1 min-w-[200px] rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-blue-500" />
+                  <label class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer transition">
+                    Upload Photo
+                    <input id="set-yard-photo-file" type="file" accept="image/*" class="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200/80">
+                <button id="btn-reset-demo" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold cursor-pointer">
+                  Clear All Data
+                </button>
+                <button id="btn-save-settings" class="px-4 py-2 rounded-xl brand-bg text-white font-bold shadow-sm cursor-pointer">
+                  Save &amp; Apply Settings
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ================= FULL-SCREEN SPLIT-PANEL LOGIN & CREATE ACCOUNT ================= -->
+  <div id="auth-modal" class="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="relative w-full max-w-sm md:max-w-[820px] max-h-full md:min-h-[420px] bg-white rounded-2xl shadow-2xl overflow-hidden flex">
+    <div class="auth-left-panel hidden md:flex md:w-1/2 flex-col p-8 text-white">
+      <div class="auth-circle-1"></div>
+      <div class="auth-circle-2"></div>
+      <div class="relative z-10 flex items-center gap-2.5 mb-16">
+        <img class="acx-logo w-9 h-9 rounded-lg bg-white object-contain shrink-0" alt="Acacia logo">
+        <span id="auth-side-brand" class="text-sm font-bold">Acacia Logistics</span>
+      </div>
+      <div class="relative z-10">
+        <h1 class="text-3xl font-bold mb-3">Welcome back</h1>
+        <p class="text-sm font-bold mb-2">Your whole team, in one place</p>
+        <p class="text-xs leading-relaxed text-blue-100">Stock, shipments and fleet stay where you left them. Sign in and carry on.</p>
+      </div>
+    </div>
+
+    <!-- Right Clean White Form Panel (Full Height) -->
+    <div class="relative w-full md:w-1/2 min-h-0 overflow-y-auto bg-white px-9 py-10 flex flex-col justify-center">
+      <button id="close-auth-btn" title="Close" class="absolute top-5 right-5 p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+
+      <div class="w-full max-w-md mx-auto">
+        <!-- Mobile Brand -->
+        <div class="flex md:hidden items-center gap-2.5 mb-4">
+          <img class="acx-logo w-9 h-9 rounded-lg bg-white object-contain shrink-0" alt="Acacia logo">
+          <span id="auth-brand-name" class="text-lg font-extrabold text-slate-900">Acacia Logistics</span>
+        </div>
+
+        <!-- Header & Segmented Toggle -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <h2 id="auth-form-title" class="text-base font-bold text-slate-900">Login</h2>
+          <div class="hidden items-center bg-slate-100 rounded-xl p-1 text-xs font-semibold">
+            <button type="button" id="tab-login" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">Login</button>
+            <button type="button" id="tab-register" class="px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer">Create account</button>
+          </div>
+        </div>
+
+        <!-- CREATE ACCOUNT FORM -->
+        <form id="register-form" class="hidden flex-col gap-3 text-xs">
+          <input id="reg-email" type="email" required placeholder="admin@company.com" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] focus:ring-2 focus:ring-blue-100 transition" />
+          <input id="reg-company" type="text" required placeholder="Company name" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] focus:ring-2 focus:ring-blue-100 transition" />
+          <input id="reg-password" type="password" required placeholder="Password" class="w-full rounded-xl border-2 border-[#3b82f6] px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] focus:ring-2 focus:ring-blue-100 transition" />
+
+          <select id="reg-role" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] transition cursor-pointer">
+            <option value="Admin">Admin</option>
+            <option value="Operations Manager">Operations Manager</option>
+            <option value="Dispatcher">Dispatcher</option>
+            <option value="Warehouse Staff">Warehouse Staff</option>
+            <option value="Finance">Finance</option>
+          </select>
+
+          <label class="flex items-center gap-2 text-slate-600 font-medium cursor-pointer select-none">
+            <input id="reg-remember" type="checkbox" checked class="w-4 h-4 rounded accent-[#1347e5]" />
+            <span>Remember me</span>
+          </label>
+
+          <input id="reg-fullname" type="text" required placeholder="Full name" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] focus:ring-2 focus:ring-blue-100 transition" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <select id="reg-plan" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] transition cursor-pointer">
+              <option value="starter">Starter Suite — KSh 2,500</option>
+              <option value="growth" selected>Growth Suite — KSh 5,200</option>
+              <option value="enterprise">Enterprise Suite — KSh 12,000</option>
+            </select>
+            <select id="reg-billing" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] transition cursor-pointer">
+              <option value="monthly">Monthly</option>
+              <option value="yearly" selected>Yearly (Save 20%)</option>
+            </select>
+          </div>
+
+          <div id="plan-summary-pill" class="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2 text-[11px] text-slate-600">
+            Selected: <strong class="text-slate-900">Growth Suite</strong> · KSh 5,200 / mo (billed yearly, 20% off)
+          </div>
+
+          <input id="reg-confirm" type="password" required placeholder="Confirm password" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] focus:ring-2 focus:ring-blue-100 transition" />
+
+          <button type="submit" class="w-full py-3 rounded-xl bg-[#1347e5] hover:bg-[#1d4ed8] text-white font-bold text-xs shadow-md transition cursor-pointer mt-1">
+            Create account
+          </button>
+
+          <p class="text-[11px] text-slate-500 mt-1">
+            Already have an account? <button type="button" id="switch-to-login" class="font-bold text-[#1347e5] hover:underline cursor-pointer">Login</button>
+          </p>
+        </form>
+
+        <!-- LOGIN FORM -->
+        <form id="login-form" class="flex flex-col gap-3.5 text-xs">
+          <input id="login-email" type="email" required placeholder="Email" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] focus:ring-2 focus:ring-blue-100 transition" />
+          <input id="login-company" type="text" required placeholder="Company name" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] focus:ring-2 focus:ring-blue-100 transition" />
+          <input id="login-password" type="password" required placeholder="Password" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-slate-800 outline-none focus:border-[#1347e5] focus:ring-2 focus:ring-blue-100 transition" />
+          <label class="flex items-center gap-2 text-slate-600 font-medium cursor-pointer select-none">
+            <input id="login-remember" type="checkbox" checked class="w-4 h-4 rounded accent-[#1347e5]" />
+            <span>Remember me</span>
+          </label>
+          <button type="submit" class="w-full py-3 rounded-xl bg-[#1347e5] hover:bg-[#1d4ed8] text-white font-bold text-xs shadow-md transition cursor-pointer mt-1">
+            Login
+          </button>
+          <div class="flex justify-between text-[11px] mt-1">
+            <button type="button" onclick="showToast('Password reset is not set up yet')" class="text-blue-700 hover:underline cursor-pointer">Forgot Password?</button>
+            <button type="button" id="switch-to-register" class="text-blue-700 hover:underline cursor-pointer">Create account</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+  <!-- ================= ADD SKU MODAL ================= -->
+  <div id="modal-add-sku" class="hidden fixed inset-0 z-[90] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong rounded-2xl w-full max-w-md p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-extrabold text-slate-900">Add New SKU</h3>
+        <button id="close-sku-modal" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="form-add-sku" class="flex flex-col gap-3 text-xs">
+        <input id="new-sku-code" type="text" required placeholder="SKU Code (e.g. SKU-409)" class="rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500" />
+        <input id="new-sku-name" type="text" required placeholder="Item Name" class="rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500" />
+        <select id="new-sku-cat" class="rounded-xl border border-slate-200 bg-white px-3 py-2 outline-none focus:border-blue-500">
+          <option value="Electronics">Electronics</option>
+          <option value="Apparel">Apparel</option>
+          <option value="Food & Bev">Food &amp; Bev</option>
+          <option value="Hardware">Hardware</option>
+        </select>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="new-sku-zone" type="text" required placeholder="Zone (e.g. Rack B2)" class="rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500" />
+          <input id="new-sku-qty" type="number" min="0" required placeholder="Quantity" class="rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl brand-bg text-white font-bold cursor-pointer">Save SKU</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= ADD SHIPMENT MODAL ================= -->
+  <div id="modal-add-ship" class="hidden fixed inset-0 z-[90] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-strong rounded-2xl w-full max-w-md p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-extrabold text-slate-900">Create Shipment</h3>
+        <button id="close-ship-modal" class="p-1 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="form-add-ship" class="flex flex-col gap-3 text-xs">
+        <input id="new-ship-dest" type="text" required placeholder="Destination (e.g. Mombasa Port)" class="rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500" />
+        <input id="new-ship-carrier" type="text" required placeholder="Carrier (e.g. Acacia Logistics Fleet)" class="rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500" />
+        <input id="new-ship-items" type="number" min="1" required placeholder="Pallet count" class="rounded-xl border border-slate-200 px-3 py-2 outline-none focus:border-blue-500" />
+        <button type="submit" class="w-full py-2.5 rounded-xl brand-bg text-white font-bold cursor-pointer">Create Shipment</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[120] hidden px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-xl"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

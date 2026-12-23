@@ -1,0 +1,774 @@
+
+    // -------------------------------------------------------------------------
+    // 1. CONSTANTS, KEYS & DEFAULT STATE
+    // -------------------------------------------------------------------------
+    const STORAGE_KEY = 'stowbay_logistics_state_v3';
+    const USER_KEY = 'stowbay_user_profile_v3';
+    const FONT_KEY = 'stowbay_global_font_v3';
+
+    const SHIP_STAGES = ['Order Confirmed', 'Picked', 'Loading', 'In Transit', 'Delivered'];
+
+    const FONT_GROUPS = [
+      { label: 'A', fonts: ['Aptos', 'Arial', 'Arial Black'] },
+      { label: 'B', fonts: ['Bahnschrift', 'Baskerville', 'Book Antiqua'] },
+      { label: 'C', fonts: ['Calibri', 'Cambria', 'Century Gothic'] },
+      { label: 'D', fonts: ['Dubai'] },
+      { label: 'E', fonts: ['Ebrima', 'Elephant', 'Engravers MT'] },
+      { label: 'F', fonts: ['Forte', 'Franklin Gothic', 'Freestyle Script'] },
+      { label: 'G', fonts: ['Garamond', 'Georgia', 'Gill Sans MT'] },
+      { label: 'H', fonts: ['Haettenschweiler', 'Helvetica', 'High Tower Text'] },
+      { label: 'I', fonts: ['Impact', 'Ink Free', 'Inter'] },
+      { label: 'J', fonts: ['Javanese Text', 'Jokerman', 'Juice ITC'] },
+      { label: 'K', fonts: ['Kristen ITC', 'Kunstler Script'] },
+      { label: 'L', fonts: ['Lato', 'Lucida Console', 'Lucida Sans'] },
+      { label: 'M', fonts: ['Merriweather', 'Microsoft Sans Serif', 'Montserrat'] },
+      { label: 'N', fonts: ['Noto Sans', 'Noto Serif', 'Nunito'] },
+      { label: 'O', fonts: ['OCR A Extended', 'Old English Text MT', 'Open Sans'] },
+      { label: 'P', fonts: ['Palatino Linotype', 'Playfair Display', 'Poppins'] },
+      { label: 'Q', fonts: ['Quicksand'] },
+      { label: 'R', fonts: ['Roboto', 'Roboto Mono', 'Rockwell'] },
+      { label: 'S', fonts: ['Segoe UI', 'Sitka', 'Stencil'] },
+      { label: 'T', fonts: ['Tahoma', 'Times New Roman', 'Trebuchet MS'] },
+      { label: 'V', fonts: ['Verdana', 'Viner Hand ITC', 'Vivaldi'] },
+      { label: 'W', fonts: ['Wide Latin', 'Wingdings'] },
+      { label: 'Y', fonts: ['Yu Gothic'] }
+    ];
+
+    const DEFAULT_STATE = {
+      config: {
+        companyName: 'Acacia Logistics',
+        hubName: 'Main Hub',
+        brandColor: '#1d4ed8',
+        apiUrl: '',
+        yardPhoto: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1920&q=85'
+      },
+      inventory: [],
+      shipments: [],
+      docks: [1, 2, 3, 4].map(n => ({ id: 'Dock ' + n, truck: '—', status: 'Available', util: 0 })),
+      fleet: []
+    };
+
+    let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+    let selectedAssetId = null;
+    let shipFilterStatus = 'All';
+    let charts = {};
+
+    // -------------------------------------------------------------------------
+    // 2. STATE PERSISTENCE & UI HELPERS
+    // -------------------------------------------------------------------------
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          state = {
+            ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+            ...parsed,
+            config: { ...DEFAULT_STATE.config, ...(parsed.config || {}) }
+          };
+        }
+      } catch (e) {
+        console.warn('Could not load saved state:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Could not save state:', e);
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function downloadCSV(filename, rows) {
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${filename}`);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. A–Y GLOBAL FONT SELECTOR
+    // -------------------------------------------------------------------------
+    function populateFontSelectors() {
+      const ids = ['topbar-font-selector', 'settings-font-selector'];
+      ids.forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        sel.innerHTML = FONT_GROUPS.map(g =>
+          `<optgroup label="${g.label}">${g.fonts.map(f => `<option value="${f}">${f}</option>`).join('')}</optgroup>`
+        ).join('');
+      });
+    }
+
+    function applyGlobalFont(fontName, persist = true) {
+      const safe = fontName || 'Inter';
+      document.documentElement.style.setProperty('--app-font', `'${safe}', 'Inter', system-ui, sans-serif`);
+      const topSel = document.getElementById('topbar-font-selector');
+      const setSel = document.getElementById('settings-font-selector');
+      if (topSel) topSel.value = safe;
+      if (setSel) setSel.value = safe;
+      if (persist) {
+        try { localStorage.setItem(FONT_KEY, safe); } catch (e) {}
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. AUTH MODAL HELPERS (INCLUDING updatePlanSummary)
+    // -------------------------------------------------------------------------
+    function setAuthMode(mode) {
+      const isLogin = mode === 'login';
+      document.getElementById('login-form').classList.toggle('hidden', !isLogin);
+      document.getElementById('login-form').classList.toggle('flex', isLogin);
+      document.getElementById('register-form').classList.toggle('hidden', isLogin);
+      document.getElementById('register-form').classList.toggle('flex', !isLogin);
+      document.getElementById('auth-form-title').textContent = isLogin ? 'Login' : 'Create account';
+
+      const tabLogin = document.getElementById('tab-login');
+      const tabReg = document.getElementById('tab-register');
+      if (isLogin) {
+        tabLogin.className = 'px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer';
+        tabReg.className = 'px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+      } else {
+        tabReg.className = 'px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm transition cursor-pointer';
+        tabLogin.className = 'px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer';
+      }
+    }
+
+    function updatePlanSummary() {
+      const planEl = document.getElementById('reg-plan');
+      const billEl = document.getElementById('reg-billing');
+      const pill = document.getElementById('plan-summary-pill');
+      if (!planEl || !billEl || !pill) return;
+      const plans = {
+        starter: { name: 'Starter Suite', monthly: 2500 },
+        growth: { name: 'Growth Suite', monthly: 5200 },
+        enterprise: { name: 'Enterprise Suite', monthly: 12000 }
+      };
+      const chosen = plans[planEl.value] || plans.growth;
+      const isYearly = billEl.value === 'yearly';
+      const price = isYearly ? Math.round(chosen.monthly * 0.8) : chosen.monthly;
+      const note = isYearly ? 'billed yearly, 20% off' : 'billed monthly';
+      pill.innerHTML = `Selected: <strong class="text-slate-900">${chosen.name}</strong> · KSh ${price.toLocaleString()} / mo (${note})`;
+    }
+
+    function applyUserProfile(user) {
+      if (!user) return;
+      const nameEl = document.getElementById('profile-name');
+      const roleEl = document.getElementById('profile-role');
+      const avEl = document.getElementById('profile-avatar');
+      if (nameEl) nameEl.textContent = user.name || 'Guest';
+      if (roleEl) roleEl.textContent = user.role || 'Admin';
+      if (avEl) {
+        const initials = (user.name || 'G').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+        avEl.textContent = initials || 'G';
+      }
+      if (user.company) {
+        state.config.companyName = user.company;
+        applyBranding();
+      }
+    }
+
+    function showDashboardForUser(user) {
+      applyUserProfile(user);
+      saveState();
+      const modal = document.getElementById('auth-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. BRANDING & NAVIGATION
+    // -------------------------------------------------------------------------
+    function applyBranding() {
+      const c = state.config;
+      document.documentElement.style.setProperty('--brand-color', c.brandColor || '#1d4ed8');
+      document.getElementById('topbar-brand').textContent = c.companyName || 'Acacia Logistics';
+      document.getElementById('auth-side-brand').textContent = c.companyName || 'Acacia Logistics';
+      document.getElementById('auth-brand-name').textContent = c.companyName || 'Acacia Logistics';
+      const hubSel = document.getElementById('hub-selector');
+      if (hubSel && c.hubName) {
+        if (![...hubSel.options].some(o => o.value === c.hubName)) hubSel.add(new Option(c.hubName, c.hubName));
+        hubSel.value = c.hubName;
+      }
+      const setComp = document.getElementById('set-company');
+      const setHub = document.getElementById('set-hub');
+      const setCol = document.getElementById('set-color');
+      const setHex = document.getElementById('set-color-hex');
+      const setApi = document.getElementById('set-api');
+      if (setComp) setComp.value = c.companyName || '';
+      if (setHub) setHub.value = c.hubName || '';
+      if (setCol) setCol.value = c.brandColor || '#1d4ed8';
+      if (setHex) setHex.value = (c.brandColor || '#1d4ed8').toUpperCase();
+      if (setApi) setApi.value = c.apiUrl || '';
+    }
+
+    function switchView(view) {
+      document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
+      const target = document.getElementById('view-' + view);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.view === view);
+      });
+
+      if (view === 'inventory') renderInventory();
+      if (view === 'shipments') renderShipments();
+      if (view === 'fleet') renderFleet();
+      if (view === 'analytics') renderAnalytics();
+      if (view === 'yard' && window.__resizeThree) setTimeout(window.__resizeThree, 60);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. HUD, INSPECTOR & KPI RENDERERS
+    // -------------------------------------------------------------------------
+    function updateKPIs() {
+      const totalStock = state.inventory.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
+      const trucksOnSite = state.fleet.filter(f => f.type === 'truck').length;
+      const pending = state.shipments.filter(s => s.statusIdx < 4).length;
+      const stockEl = document.getElementById('kpi-stock');
+      const truckEl = document.getElementById('kpi-trucks');
+      const pendEl = document.getElementById('kpi-pending');
+      if (stockEl) stockEl.textContent = totalStock.toLocaleString();
+      if (truckEl) truckEl.textContent = trucksOnSite;
+      if (pendEl) pendEl.textContent = pending;
+    }
+
+    function renderInspector() {
+      const a = state.fleet.find(f => f.id === selectedAssetId) || state.fleet[0];
+      const card = document.getElementById('inspector-card');
+      card.classList.toggle('sm:flex', !!a);
+      if (!a) return;
+      document.getElementById('insp-name').textContent = a.name;
+      document.getElementById('insp-operator').textContent = `${a.operator} · ${a.type === 'forklift' ? 'Operator' : 'Driver'}`;
+      document.getElementById('insp-status-badge').textContent = a.status;
+      document.getElementById('insp-battery').textContent = `${a.battery}%`;
+      document.getElementById('insp-battery-bar').style.width = `${a.battery}%`;
+      document.getElementById('insp-speed').textContent = a.speed;
+      document.getElementById('insp-zone').textContent = a.zone;
+      document.getElementById('insp-task').textContent = a.task;
+      document.getElementById('insp-cargo').textContent = a.cargo;
+      document.getElementById('insp-site').textContent = state.config.hubName || 'Main Hub';
+    }
+
+    function renderHudShipment() {
+      const s = state.shipments[0];
+      if (!s) {
+        document.getElementById('hud-ship-id').textContent = '—';
+        document.getElementById('hud-ship-route').textContent = 'No shipments yet';
+        document.getElementById('hud-ship-steps').innerHTML = '';
+        return;
+      }
+      document.getElementById('hud-ship-id').textContent = s.id;
+      document.getElementById('hud-ship-route').textContent = `${state.config.hubName} → ${s.dest}`;
+      const stepsEl = document.getElementById('hud-ship-steps');
+      stepsEl.innerHTML = SHIP_STAGES.map((st, idx) => {
+        const done = idx < s.statusIdx;
+        const curr = idx === s.statusIdx;
+        const cls = curr
+          ? 'bg-blue-600 text-white font-bold shadow-sm'
+          : done
+            ? 'bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200'
+            : 'bg-slate-100 text-slate-400';
+        return `<div class="rounded-lg px-1 py-1.5 truncate ${cls}" title="${st}">${st.split(' ')[0]}</div>`;
+      }).join('');
+    }
+
+    function renderHudDocks() {
+      const el = document.getElementById('hud-docks-list');
+      if (!el) return;
+      el.innerHTML = state.docks.map(d => {
+        const badgeCls = d.status === 'Available'
+          ? 'bg-emerald-50 text-emerald-700'
+          : 'bg-blue-50 text-blue-700';
+        return `<div class="flex items-center justify-between bg-white/75 rounded-lg px-2 py-1 border border-slate-200/70">
+          <span class="font-bold text-slate-800">${d.id}</span>
+          <span class="text-slate-500">${d.truck}</span>
+          <span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold ${badgeCls}">${d.status}</span>
+        </div>`;
+      }).join('');
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. INVENTORY, SHIPMENTS, FLEET & ANALYTICS MODULES
+    // -------------------------------------------------------------------------
+    function renderInventory() {
+      const q = (document.getElementById('inv-search').value || '').toLowerCase();
+      const cat = document.getElementById('inv-cat-filter').value;
+      const body = document.getElementById('inv-table-body');
+      const rows = state.inventory.filter(i =>
+        (cat === 'All' || i.cat === cat) &&
+        (i.sku.toLowerCase().includes(q) || i.name.toLowerCase().includes(q))
+      );
+      body.innerHTML = rows.map(item => {
+        const low = item.qty < 100;
+        const badge = low
+          ? '<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold">Low Stock</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">In Stock</span>';
+        return `<tr>
+          <td class="px-4 py-3 font-mono font-bold text-slate-800">${item.sku}</td>
+          <td class="px-4 py-3 font-semibold text-slate-900">${item.name}</td>
+          <td class="px-4 py-3 text-slate-600">${item.cat}</td>
+          <td class="px-4 py-3 text-slate-600">${item.zone}</td>
+          <td class="px-4 py-3 font-bold text-slate-900">${item.qty}</td>
+          <td class="px-4 py-3">${badge}</td>
+          <td class="px-4 py-3 text-right">
+            <button onclick="window.__adjSku('${item.sku}', -5)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 cursor-pointer">-5</button>
+            <button onclick="window.__adjSku('${item.sku}', 5)" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 font-bold text-blue-700 ml-1 cursor-pointer">+5</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    window.__adjSku = function(sku, delta) {
+      const item = state.inventory.find(i => i.sku === sku);
+      if (!item) return;
+      item.qty = Math.max(0, item.qty + delta);
+      saveState(); updateKPIs(); renderInventory();
+    };
+
+    function renderShipments() {
+      const grid = document.getElementById('ship-cards-grid');
+      const list = state.shipments.filter(s => shipFilterStatus === 'All' || SHIP_STAGES[s.statusIdx] === shipFilterStatus);
+      grid.innerHTML = list.map(s => {
+        const st = SHIP_STAGES[s.statusIdx];
+        const canAdv = s.statusIdx < 4;
+        return `<div class="glass-strong rounded-2xl p-4 flex flex-col gap-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-slate-900">${s.id}</span>
+            <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">${st}</span>
+          </div>
+          <div class="text-slate-600">Destination: <strong class="text-slate-900">${s.dest}</strong></div>
+          <div class="flex justify-between text-slate-500 text-[11px]">
+            <span>${s.carrier}</span>
+            <span>${s.items} pallets · ETA ${s.eta}</span>
+          </div>
+          ${canAdv
+            ? `<button onclick="window.__advShip('${s.id}')" class="mt-1 py-1.5 rounded-xl brand-bg text-white font-bold text-[11px] cursor-pointer">Advance →</button>`
+            : `<div class="mt-1 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-center font-bold text-[11px]">Completed</div>`}
+        </div>`;
+      }).join('');
+    }
+
+    window.__advShip = function(id) {
+      const s = state.shipments.find(x => x.id === id);
+      if (!s || s.statusIdx >= 4) return;
+      s.statusIdx += 1;
+      saveState(); updateKPIs(); renderShipments(); renderHudShipment();
+      showToast(`${s.id} moved to ${SHIP_STAGES[s.statusIdx]}`);
+    };
+
+    function renderFleet() {
+      document.getElementById('docks-grid').innerHTML = state.docks.map(d => `
+        <div class="glass-strong rounded-2xl p-4 text-xs flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-slate-900">${d.id}</span>
+            <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">${d.status}</span>
+          </div>
+          <div class="text-slate-500">Assigned: <strong class="text-slate-800">${d.truck}</strong></div>
+          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div class="h-full brand-bg rounded-full" style="width:${d.util}%"></div>
+          </div>
+          <div class="text-[10px] font-semibold text-slate-500">${d.util}% Daily Utilization</div>
+        </div>
+      `).join('');
+
+      document.getElementById('fleet-grid').innerHTML = state.fleet.map(f => `
+        <div class="glass-strong rounded-2xl p-4 text-xs flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-slate-900">${f.name}</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">${f.status}</span>
+          </div>
+          <div class="text-slate-500">${f.operator} · ${f.zone}</div>
+          <div class="text-[11px] font-semibold text-slate-700">${f.task}</div>
+          <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div class="h-full bg-emerald-500 rounded-full" style="width:${f.battery}%"></div>
+          </div>
+          <button onclick="switchView('yard'); window.__focusThreeAsset('${f.id}')" class="mt-1 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer">Focus in Yard</button>
+        </div>
+      `).join('');
+    }
+
+    function renderAnalytics() {
+      if (typeof Chart === 'undefined') return;
+      Object.values(charts).forEach(c => { try { c.destroy(); } catch (e) {} });
+      charts = {};
+
+      charts.throughput = new Chart(document.getElementById('chart-throughput'), {
+        type: 'bar',
+        data: {
+          labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          datasets: [{ label: 'Shipments', data: [0, 0, 0, 0, 0, 0, 0], backgroundColor: '#1d4ed8', borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      const catTotals = {};
+      state.inventory.forEach(i => { catTotals[i.cat] = (catTotals[i.cat] || 0) + i.qty; });
+      charts.categories = new Chart(document.getElementById('chart-categories'), {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(catTotals),
+          datasets: [{ data: Object.values(catTotals), backgroundColor: ['#1d4ed8', '#10b981', '#f59e0b', '#6366f1'] }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+
+      charts.docks = new Chart(document.getElementById('chart-docks'), {
+        type: 'bar',
+        data: {
+          labels: state.docks.map(d => d.id),
+          datasets: [{ label: 'Utilization %', data: state.docks.map(d => d.util), backgroundColor: '#10b981', borderRadius: 6 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { max: 100 } } }
+      });
+
+      charts.ontime = new Chart(document.getElementById('chart-ontime'), {
+        type: 'line',
+        data: {
+          labels: ['W1', 'W2', 'W3', 'W4', 'W5', 'W6'],
+          datasets: [{ label: 'On-Time %', data: [], borderColor: '#1d4ed8', tension: 0.35, fill: false }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { min: 85, max: 100 } } }
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. REAL PHOTO LIVE YARD (INTERACTIVE HOTSPOTS, ZOOM & CUSTOM PHOTO)
+    // -------------------------------------------------------------------------
+    function initThreeScene() {
+      const wrapper = document.getElementById('photo-zoom-wrapper');
+      const img = document.getElementById('warehouse-real-photo');
+      let zoomLevel = 1;
+
+      function applyZoom() {
+        if (wrapper) wrapper.style.transform = `scale(${zoomLevel})`;
+      }
+
+      // Restore custom photo URL if saved
+      if (state.config.yardPhoto && img) {
+        img.src = state.config.yardPhoto;
+      }
+      const urlInput = document.getElementById('set-yard-photo-url');
+      if (urlInput && state.config.yardPhoto && !state.config.yardPhoto.startsWith('data:')) {
+        urlInput.value = state.config.yardPhoto;
+      }
+
+      // Highlight active hotspot pin
+      function syncHotspotSelection() {
+        document.querySelectorAll('.hotspot-pin').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.asset === selectedAssetId);
+        });
+      }
+
+      document.querySelectorAll('.hotspot-pin').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedAssetId = btn.dataset.asset;
+          syncHotspotSelection();
+          renderInspector();
+          showToast(`Inspecting ${selectedAssetId}`);
+        });
+      });
+
+      window.__focusThreeAsset = function(id) {
+        selectedAssetId = id;
+        syncHotspotSelection();
+        zoomLevel = 1.25;
+        applyZoom();
+      };
+
+      window.__resizeThree = function() {};
+
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        zoomLevel = 1;
+        applyZoom();
+      });
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        zoomLevel = Math.min(2.2, +(zoomLevel + 0.2).toFixed(2));
+        applyZoom();
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        zoomLevel = Math.max(1, +(zoomLevel - 0.2).toFixed(2));
+        applyZoom();
+      });
+      document.getElementById('btn-toggle-rotate').addEventListener('click', () => {
+        zoomLevel = zoomLevel === 1 ? 1.15 : 1;
+        applyZoom();
+        showToast('Toggled yard view zoom');
+      });
+      document.getElementById('btn-toggle-follow').addEventListener('click', () => {
+        window.__focusThreeAsset(selectedAssetId);
+        showToast(`Zoomed to ${selectedAssetId}`);
+      });
+      document.getElementById('btn-follow-asset').addEventListener('click', () => {
+        window.__focusThreeAsset(selectedAssetId);
+        showToast(`Focused on ${selectedAssetId}`);
+      });
+      document.getElementById('btn-send-charge').addEventListener('click', () => {
+        const a = state.fleet.find(f => f.id === selectedAssetId);
+        if (!a) return;
+        if (a.type !== 'forklift') { showToast('Select a forklift to send to charging bay'); return; }
+        a.status = 'Charging';
+        a.task = 'Routing to Charge Pad';
+        renderInspector();
+        showToast(`${selectedAssetId} routed to Charging Bay`);
+      });
+
+      // Custom photo upload handler in Settings
+      const fileInput = document.getElementById('set-yard-photo-file');
+      if (fileInput) {
+        fileInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            if (img) img.src = ev.target.result;
+            state.config.yardPhoto = ev.target.result;
+            saveState();
+            showToast('Custom warehouse photo applied!');
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. EVENT LISTENERS & BOOTSTRAP
+    // -------------------------------------------------------------------------
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+
+    document.getElementById('toggle-sidebar-btn').addEventListener('click', () => {
+      const sb = document.getElementById('left-sidebar');
+      sb.classList.toggle('w-56');
+      sb.classList.toggle('w-16');
+      document.querySelectorAll('.sidebar-label').forEach(l => l.classList.toggle('hidden'));
+      setTimeout(() => { if (window.__resizeThree) window.__resizeThree(); }, 220);
+    });
+
+    document.getElementById('topbar-font-selector').addEventListener('change', (e) => {
+      applyGlobalFont(e.target.value);
+      showToast(`Font changed to ${e.target.value}`);
+    });
+    document.getElementById('settings-font-selector').addEventListener('change', (e) => {
+      applyGlobalFont(e.target.value);
+      showToast(`Font changed to ${e.target.value}`);
+    });
+
+    document.getElementById('hub-selector').addEventListener('change', (e) => {
+      state.config.hubName = e.target.value;
+      saveState();
+      applyBranding();
+      renderHudShipment();
+      showToast(`Switched to ${e.target.value}`);
+    });
+
+    // Auth Modal Controls
+    document.getElementById('open-auth-btn').addEventListener('click', () => document.getElementById('auth-modal').classList.remove('hidden'));
+    document.getElementById('close-auth-btn').addEventListener('click', () => document.getElementById('auth-modal').classList.add('hidden'));
+    document.getElementById('tab-login').addEventListener('click', () => setAuthMode('login'));
+    document.getElementById('tab-register').addEventListener('click', () => setAuthMode('register'));
+    document.getElementById('switch-to-login').addEventListener('click', () => setAuthMode('login'));
+    document.getElementById('switch-to-register').addEventListener('click', () => setAuthMode('register'));
+    document.getElementById('reg-plan').addEventListener('change', updatePlanSummary);
+    document.getElementById('reg-billing').addEventListener('change', updatePlanSummary);
+
+    document.getElementById('register-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (document.getElementById('reg-password').value !== document.getElementById('reg-confirm').value) {
+        showToast('Passwords do not match');
+        return;
+      }
+      const user = {
+        name: document.getElementById('reg-fullname').value.trim(),
+        email: document.getElementById('reg-email').value.trim(),
+        company: document.getElementById('reg-company').value.trim(),
+        role: document.getElementById('reg-role').value,
+        plan: document.getElementById('reg-plan').value,
+        billing: document.getElementById('reg-billing').value
+      };
+      if (document.getElementById('reg-remember').checked) {
+        try { localStorage.setItem(USER_KEY, JSON.stringify(user)); } catch (err) {}
+      }
+      applyUserProfile(user);
+      saveState();
+      document.getElementById('auth-modal').classList.add('hidden');
+      showToast(`Welcome, ${user.name}!`);
+    });
+
+    document.getElementById('login-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const company = document.getElementById('login-company').value.trim() || state.config.companyName;
+      const name = email.split('@')[0].replace(/[._-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+      const user = { name, email, role: 'Admin', company };
+      if (document.getElementById('login-remember').checked) {
+        try { localStorage.setItem(USER_KEY, JSON.stringify(user)); } catch (err) {}
+      }
+      showDashboardForUser(user);
+      showToast(`Signed in as ${name}`);
+    });
+
+    // Inventory listeners
+    document.getElementById('inv-search').addEventListener('input', renderInventory);
+    document.getElementById('inv-cat-filter').addEventListener('change', renderInventory);
+    document.getElementById('btn-open-add-sku').addEventListener('click', () => document.getElementById('modal-add-sku').classList.remove('hidden'));
+    document.getElementById('close-sku-modal').addEventListener('click', () => document.getElementById('modal-add-sku').classList.add('hidden'));
+    document.getElementById('form-add-sku').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.inventory.unshift({
+        sku: document.getElementById('new-sku-code').value.trim(),
+        name: document.getElementById('new-sku-name').value.trim(),
+        cat: document.getElementById('new-sku-cat').value,
+        zone: document.getElementById('new-sku-zone').value.trim(),
+        qty: parseInt(document.getElementById('new-sku-qty').value, 10) || 0
+      });
+      saveState(); updateKPIs(); renderInventory();
+      document.getElementById('modal-add-sku').classList.add('hidden');
+      e.target.reset();
+      showToast('SKU added');
+    });
+    document.getElementById('btn-export-inv').addEventListener('click', () => {
+      downloadCSV('stowbay_inventory.csv', [['SKU', 'Item Name', 'Category', 'Zone', 'Qty'], ...state.inventory.map(i => [i.sku, i.name, i.cat, i.zone, i.qty])]);
+    });
+
+    // Shipment listeners
+    document.querySelectorAll('.ship-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        shipFilterStatus = tab.dataset.status;
+        document.querySelectorAll('.ship-tab').forEach(t => {
+          t.className = t === tab
+            ? 'ship-tab px-3 py-1.5 rounded-xl text-xs font-bold brand-bg text-white cursor-pointer'
+            : 'ship-tab px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 cursor-pointer';
+        });
+        renderShipments();
+      });
+    });
+    document.getElementById('btn-open-add-ship').addEventListener('click', () => document.getElementById('modal-add-ship').classList.remove('hidden'));
+    document.getElementById('close-ship-modal').addEventListener('click', () => document.getElementById('modal-add-ship').classList.add('hidden'));
+    document.getElementById('form-add-ship').addEventListener('submit', (e) => {
+      e.preventDefault();
+      state.shipments.unshift({
+        id: 'SHP-' + Math.floor(76500 + Math.random() * 400),
+        dest: document.getElementById('new-ship-dest').value.trim(),
+        carrier: document.getElementById('new-ship-carrier').value.trim(),
+        items: parseInt(document.getElementById('new-ship-items').value, 10) || 10,
+        statusIdx: 0,
+        eta: '23:15'
+      });
+      saveState(); updateKPIs(); renderShipments(); renderHudShipment();
+      document.getElementById('modal-add-ship').classList.add('hidden');
+      e.target.reset();
+      showToast('Shipment created');
+    });
+
+    // Analytics CSV Export
+    document.getElementById('btn-export-report').addEventListener('click', () => {
+      downloadCSV('stowbay_report.csv', [
+        ['Shipment ID', 'Destination', 'Carrier', 'Items', 'Status'],
+        ...state.shipments.map(s => [s.id, s.dest, s.carrier, s.items, SHIP_STAGES[s.statusIdx]])
+      ]);
+    });
+
+    // Settings listeners
+    document.getElementById('set-color').addEventListener('input', (e) => {
+      document.getElementById('set-color-hex').value = e.target.value;
+    });
+    document.getElementById('set-color-hex').addEventListener('input', (e) => {
+      if (/^#[0-9A-Fa-f]{6}$/.test(e.target.value)) document.getElementById('set-color').value = e.target.value;
+    });
+    document.getElementById('btn-save-settings').addEventListener('click', () => {
+      state.config.companyName = document.getElementById('set-company').value.trim() || 'Acacia Logistics';
+      state.config.hubName = document.getElementById('set-hub').value.trim() || 'Main Hub';
+      state.config.brandColor = document.getElementById('set-color').value;
+      state.config.apiUrl = document.getElementById('set-api').value.trim();
+      const photoUrl = document.getElementById('set-yard-photo-url').value.trim();
+      if (photoUrl) {
+        state.config.yardPhoto = photoUrl;
+        const img = document.getElementById('warehouse-real-photo');
+        if (img) img.src = photoUrl;
+      }
+      saveState();
+      applyBranding();
+      renderHudShipment();
+      showToast('Settings saved & applied');
+    });
+    document.getElementById('btn-reset-demo').addEventListener('click', () => {
+      if (!confirm('Delete all saved inventory, shipments and settings?')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+      applyBranding(); updateKPIs(); renderHudShipment(); renderHudDocks(); renderInspector();
+      showToast('All data cleared');
+    });
+
+    // Boot App
+    window.addEventListener('load', () => {
+      loadState();
+      populateFontSelectors();
+      applyGlobalFont(localStorage.getItem(FONT_KEY) || 'Inter', false);
+      updatePlanSummary();
+
+      try {
+        const savedUser = JSON.parse(localStorage.getItem(USER_KEY));
+        if (savedUser) {
+          applyUserProfile(savedUser);
+          document.getElementById('auth-modal').classList.add('hidden');
+        }
+      } catch (e) {}
+
+      applyBranding();
+      updateKPIs();
+      renderHudShipment();
+      renderHudDocks();
+      renderInspector();
+      lucide.createIcons();
+      initThreeScene();
+    });
+  
+;
+document.querySelectorAll('.acx-logo').forEach(i=>{i.src='acaciabooks-logo.png';if(!i.closest('#auth-modal')){i.style.cursor='pointer';i.onclick=()=>location.href='index.html'}});
+document.getElementById('close-auth-btn').addEventListener('click',()=>location.href='index.html');
+;
+/* Yard dashboard: four views */
+(function () {
+  const img = document.getElementById('warehouse-real-photo'), spots = document.getElementById('yard-hotspots');
+  const bar = document.getElementById('yard-views');
+  if (!img || !bar) return;
+  const svg = body => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><rect width="1600" height="900" fill="#cbd5e1"/>' + body + '</svg>');
+  const box = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${c}"/>`;
+  const truck = (x, y) => box(x, y, 90, 190, '#f8fafc') + box(x + 10, y + 198, 70, 55, '#2563eb');
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+  const views = {
+    docks: svg(box(100, 120, 1400, 300, '#475569') + many(5, i => box(190 + i * 260, 300, 150, 120, '#1e293b') + truck(220 + i * 260, 440))),
+    aerial: svg(box(80, 60, 1440, 780, '#94a3b8') + box(380, 180, 840, 420, '#475569') + many(6, i => box(410 + i * 135, 210, 105, 360, '#64748b')) + many(5, i => truck(400 + i * 180, 615))),
+    gate: svg(box(0, 560, 1600, 340, '#475569') + box(150, 250, 500, 310, '#64748b') + box(950, 330, 60, 230, '#1e293b') + box(1000, 420, 420, 28, '#f59e0b') + many(8, i => box(40 + i * 210, 720, 110, 16, '#f8fafc')) + truck(1180, 560))
+  };
+  let inside = img.src;
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('[data-yard]');
+    if (!b) return;
+    const v = b.dataset.yard;
+    if (!img.src.startsWith('data:image/svg')) inside = img.src;
+    img.src = v === 'inside' ? inside : views[v];
+    spots.style.display = v === 'inside' ? '' : 'none';
+    bar.querySelectorAll('[data-yard]').forEach(x => x.style.cssText = x === b ? 'background:#2563eb;color:#fff' : '');
+  });
+  bar.querySelector('[data-yard="inside"]').click();
+})();
