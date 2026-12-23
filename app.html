@@ -114,7 +114,7 @@
       </aside>
 
       <!-- MAIN VIEW CONTAINER -->
-      <main class="flex-1 relative overflow-hidden">
+      <main id="app-main" class="flex-1 min-w-0 relative overflow-hidden">
 
         <!-- ========== VIEW 1: LIVE 3D YARD ========== -->
         <section id="view-yard" class="view-section absolute inset-0 overflow-hidden bg-slate-200">
@@ -169,9 +169,9 @@
             </div>
           </div>
 
-          <div id="yard-views" class="absolute top-24 left-3 flex gap-1 glass-strong rounded-2xl p-1 z-10"><button type="button" data-yard="inside" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Inside</button><button type="button" data-yard="docks" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Loading docks</button><button type="button" data-yard="aerial" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Aerial</button><button type="button" data-yard="gate" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Gate</button></div>
+          <div id="yard-views" class="absolute top-24 left-3 flex gap-1 glass-strong rounded-2xl p-1 z-10"><button type="button" data-yard="inside" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Inside</button><button type="button" data-yard="docks" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Loading docks</button><button type="button" data-yard="aerial" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Aerial</button><button type="button" data-yard="gate" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer">Truck yard</button></div>
           <!-- Vertical 3D Toolbar (Tucked directly beside top-right Inspector Card) -->
-          <div class="absolute right-[19rem] top-3 hidden sm:flex glass rounded-2xl p-1 flex-col gap-1 z-10">
+          <div id="yard-tools" class="absolute right-[19rem] top-3 hidden sm:flex glass rounded-2xl p-1 flex-col gap-1 z-10">
             <button id="btn-reset-cam" title="Reset Camera" class="p-2 rounded-xl hover:bg-white text-slate-700 transition cursor-pointer"><i data-lucide="home" class="w-3.5 h-3.5"></i></button>
             <button id="btn-zoom-in" title="Zoom In" class="p-2 rounded-xl hover:bg-white text-slate-700 transition cursor-pointer"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
             <button id="btn-zoom-out" title="Zoom Out" class="p-2 rounded-xl hover:bg-white text-slate-700 transition cursor-pointer"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
@@ -180,7 +180,7 @@
           </div>
 
           <!-- Bottom-Left Floating Shipment Tracking Timeline + Secondary Card -->
-          <div class="absolute bottom-3 left-3 right-3 lg:right-auto flex items-end gap-2.5 z-10">
+          <div id="track-card" class="absolute bottom-3 left-3 right-3 lg:right-auto flex items-end gap-2.5 z-10">
             <div class="glass-strong rounded-2xl p-3 flex-1 lg:flex-none lg:w-[460px]">
               <div class="flex items-center justify-between gap-2 mb-2">
                 <div class="flex items-center gap-2">
@@ -235,7 +235,7 @@
           </div>
 
           <!-- Bottom-Right Floating Docks / Fleet Mini Panel -->
-          <div class="hidden lg:flex flex-col absolute bottom-3 right-3 w-72 glass-strong rounded-2xl p-3 gap-1.5 z-10">
+          <div id="docks-card" class="hidden lg:flex flex-col absolute bottom-3 right-3 w-72 glass-strong rounded-2xl p-3 gap-1.5 z-10">
             <div class="flex items-center justify-between text-xs font-extrabold text-slate-900 mb-0.5">
               <span>Docks &amp; Active Fleet</span>
               <span class="text-[10px] font-bold text-emerald-600">4 Bays</span>
@@ -437,6 +437,7 @@
         </section>
 
       </main>
+<aside id="rs"><button type="button" data-rs="note" title="Acacia Notebook"><i>📔</i><span>Acacia Notebook</span></button><button type="button" data-rs="web" title="Webinars"><i>🎥</i><span>Webinars</span></button><button type="button" data-rs="team" title="Team Status"><i>💬</i><span>Team Status</span></button><button type="button" data-rs="https://acacia-meet.vercel.app/" title="Acacia Meet"><i>📹</i><span>Acacia Meet</span></button><button type="button" data-rs="support" title="Support Hub"><i>🎧</i><span>Support Hub</span></button><button type="button" data-rs="org" title="Organization Details"><i>🏢</i><span>Organization Details</span></button><hr><button type="button" data-rs="https://docs.google.com/" title="Google Docs"><i>📄</i><span>Google Docs</span></button><button type="button" data-rs="https://sheets.google.com/" title="Google Sheets"><i>📊</i><span>Google Sheets</span></button><button type="button" data-rs="https://photos.google.com/" title="Google Photos"><i>🖼️</i><span>Google Photos</span></button><button type="button" data-rs="https://calendar.google.com/" title="Google Calendar"><i>📅</i><span>Google Calendar</span></button></aside><div id="rs-pop" hidden><div><b></b><button type="button" id="rs-x">✕</button></div><textarea rows="8"></textarea><small>Saved in this browser only.</small></div>
     </div>
   </div>
 

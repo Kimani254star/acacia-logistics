@@ -103,3 +103,18 @@
       box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.95), 0 8px 20px rgba(29, 78, 216, 0.45);
     }
   
+#rs{width:190px;flex-shrink:0;overflow-y:auto;background:#fff;border-left:1px solid #e2e8f0;padding:6px;font-family:Cambria,Caladea,Georgia,serif;z-index:20}
+#rs button{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:9px 8px;border-radius:8px;font-size:14px;color:#1e293b;cursor:pointer}
+#rs button:hover{background:#f1f5f9}#rs i{font-style:normal}#rs hr{margin:10px 0;border:0}
+#rs-pop{position:fixed;right:200px;top:80px;width:300px;max-width:75vw;z-index:40;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 20px 40px #0003;padding:14px;color:#1e293b}
+#rs-pop[hidden]{display:none}#rs-pop div{display:flex;justify-content:space-between;margin-bottom:8px}#rs-pop textarea{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:8px}
+@media(max-width:900px){#rs{width:46px}#rs span{display:none}#rs-pop{right:54px}}
+
+/* body fits between the two sidebars */
+#app-main{min-width:0;container-type:inline-size}
+#rs{width:168px}#rs button{font-size:13px;gap:8px}
+#app-main:has(#inspector-card.hidden) #yard-tools{right:12px}
+#app-main .view-section:not(#view-yard){overflow-x:auto}
+@container (max-width:860px){#docks-card{display:none}#track-card{right:12px}}
+@container (max-width:640px){#inspector-card,#yard-tools{display:none}#yard-views{flex-wrap:wrap;right:12px;top:150px}}
+@media(max-width:900px){#rs{width:46px}}

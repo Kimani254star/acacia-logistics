@@ -751,24 +751,44 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
   const img = document.getElementById('warehouse-real-photo'), spots = document.getElementById('yard-hotspots');
   const bar = document.getElementById('yard-views');
   if (!img || !bar) return;
-  const svg = body => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><rect width="1600" height="900" fill="#cbd5e1"/>' + body + '</svg>');
-  const box = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${c}"/>`;
-  const truck = (x, y) => box(x, y, 90, 190, '#f8fafc') + box(x + 10, y + 198, 70, 55, '#2563eb');
-  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
   const views = {
-    docks: svg(box(100, 120, 1400, 300, '#475569') + many(5, i => box(190 + i * 260, 300, 150, 120, '#1e293b') + truck(220 + i * 260, 440))),
-    aerial: svg(box(80, 60, 1440, 780, '#94a3b8') + box(380, 180, 840, 420, '#475569') + many(6, i => box(410 + i * 135, 210, 105, 360, '#64748b')) + many(5, i => truck(400 + i * 180, 615))),
-    gate: svg(box(0, 560, 1600, 340, '#475569') + box(150, 250, 500, 310, '#64748b') + box(950, 330, 60, 230, '#1e293b') + box(1000, 420, 420, 28, '#f59e0b') + many(8, i => box(40 + i * 210, 720, 110, 16, '#f8fafc')) + truck(1180, 560))
+    docks: 'https://images.unsplash.com/photo-1780367261654-45395777b560?auto=format&fit=crop&w=1920&q=85',
+    aerial: 'https://images.unsplash.com/photo-1726776230760-ae81dc9d4e55?auto=format&fit=crop&w=1920&q=85',
+    gate: 'https://images.unsplash.com/photo-1720811559371-7b0ebd219127?auto=format&fit=crop&w=1920&q=85'
   };
   let inside = img.src;
   bar.addEventListener('click', e => {
     const b = e.target.closest('[data-yard]');
     if (!b) return;
     const v = b.dataset.yard;
-    if (!img.src.startsWith('data:image/svg')) inside = img.src;
+    if (!Object.values(views).includes(img.src)) inside = img.src;
     img.src = v === 'inside' ? inside : views[v];
     spots.style.display = v === 'inside' ? '' : 'none';
     bar.querySelectorAll('[data-yard]').forEach(x => x.style.cssText = x === b ? 'background:#2563eb;color:#fff' : '');
   });
   bar.querySelector('[data-yard="inside"]').click();
+})();
+
+;
+/* Right sidebar (same items as Books) */
+(function () {
+  const pop = document.getElementById('rs-pop'), box = pop.querySelector('textarea');
+  const titles = { note: 'Acacia Notebook', web: 'Webinars', team: 'Team Status' };
+  const hints = { note: 'Write a note…', web: 'List your webinars: date, time, link', team: 'What is your team working on?' };
+  let key = '';
+  document.getElementById('rs').addEventListener('click', e => {
+    const b = e.target.closest('[data-rs]');
+    if (!b) return;
+    const v = b.dataset.rs;
+    if (v.startsWith('https')) return window.open(v, '_blank', 'noopener');
+    if (v === 'org') return switchView('settings');
+    if (v === 'support') { location.href = 'mailto:adminacaciabooks@gmail.com?subject=Acacia%20Logistics%20support'; return; }
+    key = 'acx-logistics-' + v;
+    pop.querySelector('b').textContent = titles[v];
+    box.placeholder = hints[v];
+    try { box.value = localStorage.getItem(key) || ''; } catch (x) { box.value = ''; }
+    pop.hidden = false;
+  });
+  box.addEventListener('input', () => { try { localStorage.setItem(key, box.value); } catch (x) {} });
+  document.getElementById('rs-x').onclick = () => { pop.hidden = true; };
 })();
