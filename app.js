@@ -779,7 +779,7 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
     const v = b.dataset.rs;
     if (v.startsWith('https')) return window.open(v, '_blank', 'noopener');
     if (v === 'org') return switchView('settings');
-    if (v === 'support') return document.getElementById('sup-fab').click();
+    if (v === 'support') return toggleSupportPopup();
     key = 'acx-logistics-' + v;
     pop.querySelector('b').textContent = titles[v];
     box.placeholder = hints[v];
@@ -965,20 +965,68 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
 })();
 
 ;
-/* Floating Support button */
+/* Support panel: same markup as Acacia Books, with Logistics answers */
+const SUPPORT_HTML = "<div class=\"hidden fixed bottom-20 right-4 w-96 bg-white border border-gray-200 rounded-xl shadow-2xl z-50 overflow-hidden flex flex-col font-sans transition-all duration-300\" id=\"supportPopup\"><div class=\"bg-white text-black p-3 flex justify-between items-center shadow-md border-b border-gray-200\"><div class=\"flex items-center gap-2.5\"><div class=\"relative\"><div class=\"w-8 h-8 rounded-full bg-gray-100 border border-gray-300 flex items-center justify-center text-sm\">\ud83e\udd16</div><span class=\"absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-400 border-2 border-white rounded-full\"></span></div><div><h3 class=\"font-bold text-sm tracking-wide leading-none text-black\">Acacia Support</h3><small class=\"text-gray-500 text-sm leading-tight block mt-0.5\">How can we help?</small></div></div><button class=\"text-gray-500 hover:text-black hover:bg-black/10 w-7 h-7 rounded-lg flex items-center justify-center text-sm transition-colors\" onclick=\"toggleSupportPopup()\">\u2715</button></div><div class=\"hidden items-center justify-between gap-2 bg-blue-50 border-b border-blue-100 px-3 py-1.5 text-sm text-blue-900\" id=\"supportContextBar\"></div><div class=\"p-3 bg-slate-50 space-y-2\" id=\"supportMainMenu\"><p class=\"text-slate-500 text-sm px-0.5\">Pick how you'd like help:</p><div class=\"grid grid-cols-2 gap-2\"><button class=\"flex flex-col items-start gap-0.5 bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-xl p-3 text-left shadow-sm transition-all\" onclick='axShowMode(\"navigate\")' type=\"button\"><span class=\"text-sm\">\ud83e\udded</span> <span class=\"font-bold text-sm text-slate-900\">Navigate</span> <span class=\"text-sm text-slate-500 leading-snug\">Find any module &amp; how to get there</span></button> <button class=\"flex flex-col items-start gap-0.5 bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-xl p-3 text-left shadow-sm transition-all\" onclick='axShowMode(\"ai\")' type=\"button\"><span class=\"text-sm\">\ud83e\udd16</span> <span class=\"font-bold text-sm text-slate-900\">AI Assistant</span> <span class=\"text-sm text-slate-500 leading-snug\">Ask a question, get an instant answer</span></button> <button class=\"flex flex-col items-start gap-0.5 bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-xl p-3 text-left shadow-sm transition-all\" onclick=\"axOpenChatOption()\" title=\"Chat with our support team\" type=\"button\"><span class=\"text-sm\">\ud83d\udcac</span> <span class=\"font-bold text-sm text-slate-900\">Chat</span> <span class=\"text-sm text-slate-500 leading-snug\">Live chat with our team</span></button> <button class=\"flex flex-col items-start gap-0.5 bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-xl p-3 text-left shadow-sm transition-all\" onclick=\"axOpenSupportEmail()\" type=\"button\"><span class=\"text-sm\">\u2709\ufe0f</span> <span class=\"font-bold text-sm text-slate-900\">Email</span> <span class=\"text-sm text-slate-500 leading-snug\">Send us an email about this screen</span></button></div></div><div class=\"hidden flex-col\" id=\"supportNavigateMode\"><div class=\"flex items-center gap-2 p-2 border-b border-slate-200 bg-white\"><button class=\"text-slate-500 hover:text-slate-800 text-sm font-semibold px-1.5 py-1 rounded hover:bg-slate-100\" onclick='axShowMode(\"menu\")' type=\"button\">\u2190 Back</button> <input class=\"flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600\" id=\"axNavSearch\" oninput=\"axRenderNavList(this.value)\" placeholder=\"Search modules\u2026 (Payroll, Invoices)\"/></div><div class=\"h-80 overflow-y-auto p-2 bg-slate-50 space-y-1.5\" id=\"axNavResults\"></div></div><div class=\"hidden flex-col\" id=\"supportAIMode\"><div class=\"flex items-center gap-2 p-2 border-b border-slate-200 bg-white\"><button class=\"text-slate-500 hover:text-black-800 text-sm font-semibold px-1.5 py-1 rounded hover:bg-slate-100\" onclick='axShowMode(\"menu\")' type=\"button\">\u2190 Back</button> <span class=\"text-sm font-bold text-slate-800\">\ud83e\udd16 AI Assistant</span></div><div class=\"h-72 overflow-y-auto p-3 bg-slate-50 text-slate-800 text-sm space-y-3\" id=\"supportMessages\"></div><div class=\"p-3 bg-white border-t border-slate-200 flex flex-col gap-2\"><form class=\"flex gap-1.5\" onsubmit=\"event.preventDefault(),sendSupportQuestion()\"><input class=\"flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-800 placeholder-slate-400 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-transparent transition-all\" id=\"supportQuestion\" placeholder=\"Type your question...\"/> <button class=\"bg-blue-900 hover:bg-blue-800 active:bg-indigo-950 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center justify-center gap-1\" type=\"submit\"><span>Send</span></button></form></div></div></div>";
 (function () {
-  const fab = document.createElement('button'), pop = document.createElement('div');
-  fab.id = 'sup-fab'; fab.type = 'button'; fab.textContent = '💬 Support';
-  pop.id = 'sup-pop'; pop.hidden = true;
-  const go = [['yard', 'Dashboard'], ['inventory', 'Stock'], ['deliveries', 'Deliveries'], ['grns', 'Goods Received'], ['fleet', 'Fleet & Docks'], ['settings', 'Settings']];
-  pop.innerHTML = '<div class="h"><b>Support</b><button type="button" data-x aria-label="Close">✕</button></div><p>Take me to:</p><div class="g">' + go.map(g => `<button type="button" data-go="${g[0]}">${g[1]}</button>`).join('') + '</div><p>Talk to us:</p><a href="tel:0717346231">📞 0717 346 231</a><a href="tel:0731858997">📞 0731 858 997</a><a href="mailto:adminacaciabooks@gmail.com?subject=Acacia%20Logistics%20support">✉️ Email support</a>';
-  document.body.append(fab, pop);
-  const toggle = () => { pop.hidden = !pop.hidden; };
-  fab.onclick = toggle;
-  pop.addEventListener('click', e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.go) { const n = document.querySelector('.nav-btn[data-view="' + b.dataset.go + '"]'); n ? n.click() : switchView(b.dataset.go); }
-    pop.hidden = true;
-  });
+  const holder = document.createElement('div');
+  holder.innerHTML = SUPPORT_HTML + '<button id="helpFabButton" class="fixed right-4 z-50 px-3 py-2 rounded-full bg-blue-900 hover:bg-blue-800 text-white font-semibold shadow-2xl" style="bottom:72px" title="Help &amp; Support" onclick="toggleSupportPopup()"><span>Support</span></button>';
+  document.body.append(...holder.children);
+  const $ = id => document.getElementById(id);
+  $('supportPopup').style.cssText = 'bottom:128px;z-index:96';
+  const KB = [
+    ['Dashboard', 'yard', 'dashboard warehouse view inside docks aerial truck yard', 'Open Live 3D Yard. Pick a warehouse and a view at the top.'],
+    ['Inventory & SKUs', 'inventory', 'stock item sku quantity inventory', 'Open Inventory & SKUs. Books stock is listed there; add items in Acacia Books.'],
+    ['Deliveries', 'deliveries', 'delivery deliveries note dispatch driver truck', 'Create the delivery note in Acacia Books. It then shows on the Deliveries page.'],
+    ['Goods Received', 'grns', 'goods received grn supplier receive', 'Create the goods received note in Acacia Books. It then shows on the Goods Received page.'],
+    ['Shipments & Orders', 'shipments', 'shipment order tracking', 'Open Shipments & Orders in the left sidebar.'],
+    ['Fleet & Docks', 'fleet', 'fleet vehicle dock forklift', 'Open Fleet & Docks in the left sidebar.'],
+    ['Analytics & Reports', 'analytics', 'report analytics chart csv', 'Open Analytics & Reports. You can download a CSV there.'],
+    ['Settings', 'settings', 'settings company password organisation organization', 'Open Settings from the gear at the top or Organization Details on the right.']
+  ];
+  const open_ = v => { const n = document.querySelector('.nav-btn[data-view="' + v + '"]'); n ? n.click() : switchView(v); };
+  const history_ = [];
+  const say = (html, mine) => { const b = $('supportMessages'); b.insertAdjacentHTML('beforeend', `<div class="${mine ? 'text-right' : ''}"><div class="inline-block p-2.5 rounded-lg max-w-xs text-sm ${mine ? 'bg-blue-900 text-white' : 'bg-white border border-slate-200'}">${html}</div></div>`); b.scrollTop = b.scrollHeight; };
+  const safe = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  window.toggleSupportPopup = () => { const p = $('supportPopup'); const was = p.classList.contains('hidden'); p.classList.toggle('hidden'); if (was) window.axShowMode('menu'); };
+  window.axShowMode = m => {
+    const menu = $('supportMainMenu'), nav = $('supportNavigateMode'), ai = $('supportAIMode');
+    menu.classList.toggle('hidden', m !== 'menu');
+    [[nav, 'navigate'], [ai, 'ai']].forEach(([el, k]) => { el.classList.toggle('hidden', m !== k); el.classList.toggle('flex', m === k); });
+    if (m === 'navigate') window.axRenderNavList('');
+  };
+  window.axRenderNavList = q => {
+    const t = (q || '').toLowerCase().trim();
+    $('axNavResults').innerHTML = KB.map((k, i) => (k[0] + ' ' + k[2]).toLowerCase().includes(t) ? `<button type="button" data-kb="${i}" class="w-full text-left bg-white hover:bg-blue-50 border border-slate-200 rounded-lg p-2.5 text-sm font-semibold">${k[0]}</button>` : '').join('');
+  };
+  $('supportPopup').addEventListener('click', e => { const b = e.target.closest('[data-kb]'); if (b) { open_(KB[b.dataset.kb][1]); window.toggleSupportPopup(); } });
+  window.sendSupportQuestion = async () => {
+    const input = $('supportQuestion'), q = input.value.trim();
+    if (!q) return;
+    input.value = ''; say(safe(q), true);
+    const words = q.toLowerCase().split(/\W+/);
+    const hit = KB.find(k => k[2].split(' ').some(w => words.includes(w)));
+    if (hit) return say(hit[3]);
+    try {
+      const r = await fetch('/api/support', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: q, history: history_ }) });
+      const a = await r.json();
+      if (!r.ok || !a.answer) throw new Error();
+      history_.push({ role: 'user', text: q }, { role: 'assistant', text: a.answer }); say(safe(a.answer));
+    } catch (e) {
+      say("I couldn't answer that. Please use Chat or Email.");
+      const x = $('supportEscalation'); if (x) x.classList.remove('hidden');
+    }
+  };
+  window.axOpenSupportEmail = () => { location.href = 'mailto:info@acaciabooks.ke?subject=' + encodeURIComponent('Support request - Acacia Logistics'); };
+  // live chat uses the same Books chat script and cloud
+  window.__SUPA_URL__ = 'https://xglsampckermarjpczdf.supabase.co';
+  window.__SUPA_KEY__ = 'sb_publishable_x-dPR7pzhvJgag9soW0I8w_yfKTmi6A';
+  window.ACX_APP = 'Logistics';
+  window.acxSession = () => { try { const u = JSON.parse(localStorage.getItem('stowbay_user_profile_v3')); return u && u.companyId ? { companyId: u.companyId, obj: { companyName: u.company, name: u.name, email: u.email } } : null; } catch (e) { return null; } };
+  window.axOpenChatOption = () => {
+    const go = () => { window.toggleSupportPopup(); window.acxOpenSupportPanel(); };
+    if (window.acxOpenSupportPanel) return go();
+    const sc = document.createElement('script');
+    sc.src = 'acacia-support.js'; sc.onload = go; sc.onerror = () => alert('Support chat could not be loaded.');
+    document.body.appendChild(sc);
+  };
 })();
