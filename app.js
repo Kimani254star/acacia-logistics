@@ -874,7 +874,7 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   let prompt = null;
   const bar = document.createElement('div');
-  bar.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:95;display:flex;background:#1b5e20;color:#fff;border-radius:99px;box-shadow:0 8px 24px #0004;font:700 14px Cambria,Georgia,serif';
+  bar.style.cssText = 'position:fixed;right:16px;bottom:56px;z-index:95;display:flex;background:#1b5e20;color:#fff;border-radius:99px;box-shadow:0 8px 24px #0004;font:700 14px Cambria,Georgia,serif';
   bar.innerHTML = '<button type="button" style="padding:12px 8px 12px 18px;color:inherit;background:none;border:0;font:inherit;cursor:pointer">Install app</button><button type="button" aria-label="Close" style="padding:12px 16px 12px 8px;color:inherit;background:none;border:0;cursor:pointer">✕</button>';
   const [go, close] = bar.querySelectorAll('button');
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
@@ -931,7 +931,7 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
     pick.innerHTML = '<option value="">All warehouses</option>' + names.map(n => `<option>${esc(n)}</option>`).join('');
     pick.value = chosen;
     showStock();
-    document.querySelectorAll('.bk-table').forEach(out => {
+    document.querySelectorAll('.bk-table[data-t]').forEach(out => {
       const t = out.dataset.t, [, head, row] = tabs[t], q = t === 'stock' ? find.value.toLowerCase() : '';
       const rows = data[t].filter(x => t !== 'stock' || inChosen(x)).reverse().map(row).filter(r => !q || r.join(' ').toLowerCase().includes(q));
       out.innerHTML = '<table><tr>' + head.map(x => `<th>${x}</th>`).join('') + '</tr>' + (rows.length ? rows.map(r => '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>').join('') : `<tr><td colspan="${head.length}">No records found in the Books cloud for this company.</td></tr>`) + '</table>';
@@ -953,6 +953,7 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
         else next[row.key] = parse(row.value).filter(Boolean);
       });
       data = next;
+      window.acxBooks = next; window.dispatchEvent(new Event('acx-books'));
       note('From Acacia Books: ' + next.stock.length + ' stock items, ' + next.deliveries.length + ' deliveries, ' + next.grns.length + ' goods received. Updated ' + new Date().toLocaleTimeString() + '.');
     } catch (e) { note('Could not load Books records (' + e.message + '). Sign in again.'); }
     draw();
@@ -1029,4 +1030,116 @@ const SUPPORT_HTML = "<div class=\"hidden fixed bottom-20 right-4 w-96 bg-white 
     sc.src = 'acacia-support.js'; sc.onload = go; sc.onerror = () => alert('Support chat could not be loaded.');
     document.body.appendChild(sc);
   };
+})();
+
+;
+/* Fleet with goods on board (for tracing), and reports for every module */
+(function () {
+  const API = 'https://xglsampckermarjpczdf.supabase.co/rest/v1/company_state', KEY = 'sb_publishable_x-dPR7pzhvJgag9soW0I8w_yfKTmi6A';
+  const LOCAL = 'acx-logistics-vehicles';
+  const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const $ = id => document.getElementById(id);
+  const books = () => window.acxBooks || { deliveries: [], grns: [], stock: [], warehouses: [] };
+  const user = () => read('stowbay_user_profile_v3') || {};
+  const hdr = x => Object.assign({ apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', 'x-acx-session': (read('acx_sessions') || []).join(',') }, x);
+  const lines = d => (Array.isArray(d.items) ? d.items : []).map(i => typeof i === 'string' ? i : [i.name || i.item || i.description, i.qty ?? i.quantity].filter(v => v != null && v !== '').join(' × ')).join(', ');
+  const COLS = [['reg', 'Vehicle / Reg No.'], ['type', 'Type'], ['driver', 'Driver'], ['ref', 'Delivery / GRN No.'], ['goods', 'Goods on board'], ['status', 'Status'], ['date', 'Date']];
+  // one list per company, kept in this browser and in company_state
+  const owner = () => user().companyId || '';
+  const local = () => { const x = read(LOCAL); return x && x.owner === owner() ? x.rows : []; };
+  const keep = rows => localStorage.setItem(LOCAL, JSON.stringify({ owner: owner(), rows }));
+  async function cloud() {
+    if (!owner()) return local();
+    const r = await fetch(API + '?select=value&key=eq.logistics_vehicles&company_id=eq.' + encodeURIComponent(owner()), { headers: hdr() });
+    if (!r.ok) throw new Error(r.status);
+    const rows = await r.json();
+    if (!rows.length) return local();
+    const v = rows[0].value;
+    return typeof v === 'string' ? JSON.parse(v) : v;
+  }
+  async function change(fn) {
+    try {
+      const rows = fn(await cloud()); keep(rows); draw();
+      if (!owner()) return;
+      const r = await fetch(API + '?on_conflict=company_id,key', { method: 'POST', headers: hdr({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify({ company_id: owner(), key: 'logistics_vehicles', value: JSON.stringify(rows), updated_at: new Date().toISOString() }) });
+      if (!r.ok) throw new Error(r.status);
+    } catch (e) { alert('Vehicle not saved to the cloud (' + e.message + '). Sign in again and retry.'); }
+  }
+  function print(title, head, rows) {
+    const w = window.open('', '_blank');
+    if (!w) return alert('Allow pop-ups to print.');
+    w.document.write('<title>' + esc(title) + '</title><style>body{font-family:Cambria,Georgia,serif}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:6px;text-align:left;font-size:12px}p{margin-top:40px}</style><h2>' + esc(user().company || 'Acacia Logistics') + ' — ' + esc(title) + '</h2><div>' + esc(new Date().toLocaleString()) + '</div><table><tr>' + head.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr>' + rows.map(r => '<tr>' + r.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</table><p>Dispatched by: ______________ &nbsp; Received by: ______________</p>');
+    w.document.close(); w.focus(); w.print();
+  }
+  const table = (head, rows, extra) => '<table><tr>' + head.map(h => '<th>' + esc(h) + '</th>').join('') + (extra ? '<th></th>' : '') + '</tr>' + (rows.length ? rows.map((r, i) => '<tr>' + r.map(v => '<td>' + esc(v) + '</td>').join('') + (extra ? extra(i) : '') + '</tr>').join('') : '<tr><td colspan="8">Nothing yet.</td></tr>') + '</table>';
+  const cls = 'class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"', btn = 'class="px-3 py-2 rounded-xl brand-bg text-white text-xs font-bold cursor-pointer"';
+
+  const fleet = document.createElement('div');
+  fleet.innerHTML = `<h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">My fleet and goods on board</h2>
+    <div class="flex flex-wrap gap-2 mb-2"><input id="v-reg" placeholder="Reg No. / name" ${cls}><select id="v-type" ${cls}><option>Truck</option><option>Van</option><option>Pickup</option><option>Motorbike</option><option>Forklift</option></select><input id="v-driver" placeholder="Driver" ${cls}><input id="v-ref" list="v-refs" placeholder="Delivery / GRN No." ${cls}><datalist id="v-refs"></datalist><input id="v-goods" placeholder="Goods on board" ${cls}><select id="v-status" ${cls}><option>Loading</option><option>In transit</option><option>Delivered</option><option>Available</option></select><button type="button" id="v-add" ${btn}>Add to fleet</button></div>
+    <div class="flex flex-wrap gap-2 mb-2"><input id="v-find" placeholder="Trace: goods, reg, driver or number" ${cls} style="flex:1"><button type="button" id="v-print" ${btn}>Print list</button></div><div class="bk-table" id="v-list"></div>`;
+  document.querySelector('#view-fleet > div').appendChild(fleet);
+  let shown = [];
+  function draw() {
+    const q = $('v-find').value.toLowerCase();
+    shown = local().filter(v => !q || COLS.map(c => v[c[0]]).join(' ').toLowerCase().includes(q));
+    $('v-list').innerHTML = table(COLS.map(c => c[1]), shown.map(v => COLS.map(c => v[c[0]])), i => `<td><button type="button" data-p="${i}">🖨 Note</button> <button type="button" data-x="${i}">✕</button></td>`);
+  }
+  $('v-find').addEventListener('input', draw);
+  $('v-ref').addEventListener('change', () => {
+    const n = $('v-ref').value, d = books().deliveries.find(x => (x.dn || x.number) === n) || books().grns.find(x => (x.number || x.grnNumber) === n);
+    if (d) { $('v-goods').value = lines(d); if (d.driver) $('v-driver').value = d.driver; if (d.truckNumber) $('v-reg').value = d.truckNumber; }
+  });
+  $('v-add').onclick = () => {
+    const v = { id: Date.now(), date: new Date().toLocaleDateString() };
+    ['reg', 'type', 'driver', 'ref', 'goods', 'status'].forEach(k => { v[k] = $('v-' + k).value.trim(); });
+    if (!v.reg) return alert('Enter the vehicle registration or name.');
+    change(rows => rows.concat(v));
+    ['reg', 'driver', 'ref', 'goods'].forEach(k => { $('v-' + k).value = ''; });
+  };
+  $('v-print').onclick = () => print('Fleet and goods', COLS.map(c => c[1]), shown.map(v => COLS.map(c => v[c[0]])));
+  $('v-list').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.p) { const v = shown[b.dataset.p]; return print('Goods note — ' + v.reg, ['Detail', 'Value'], COLS.map(c => [c[1], v[c[0]]])); }
+    const id = shown[b.dataset.x].id;
+    if (confirm('Remove this vehicle entry?')) change(rows => rows.filter(v => v.id !== id));
+  });
+
+  const rep = document.createElement('div');
+  rep.className = 'glass-strong rounded-2xl p-3';
+  rep.innerHTML = `<div class="flex flex-wrap gap-2 mb-2 items-center"><b class="text-sm">Module report</b><select id="r-mod" ${cls}></select><input id="r-find" placeholder="Search" ${cls}><button type="button" id="r-print" ${btn}>Print</button><button type="button" id="r-csv" ${btn}>Download CSV</button></div><div class="bk-table" id="r-list"></div>`;
+  const host = document.querySelector('#view-analytics > div'); host.insertBefore(rep, host.children[1]);
+  const state = () => read('stowbay_logistics_state_v3') || {};
+  const auto = list => { const h = [...new Set(list.flatMap(x => Object.keys(x).filter(k => typeof x[k] !== 'object')))]; return [h, list.map(x => h.map(k => x[k]))]; };
+  const MODS = {
+    'Deliveries': () => [['Number', 'Date', 'Customer', 'Items', 'Truck', 'Driver'], books().deliveries.map(d => [d.dn || d.number, d.date, d.customer, lines(d), d.truckNumber, d.driver])],
+    'Goods Received': () => [['Number', 'Date', 'Supplier', 'Items', 'Status'], books().grns.map(d => [d.number || d.grnNumber, d.date, d.supplier, lines(d), d.status])],
+    'Stock': () => [['Item', 'SKU', 'Quantity', 'Warehouse'], books().stock.map(x => [x.name || x.item, x.sku, x.qty ?? x.quantity, x.warehouse])],
+    'Warehouses': () => auto(books().warehouses),
+    'Shipments & Orders': () => auto(state().shipments || []),
+    'Fleet & goods': () => [COLS.map(c => c[1]), local().map(v => COLS.map(c => v[c[0]]))]
+  };
+  $('r-mod').innerHTML = Object.keys(MODS).map(m => '<option>' + esc(m) + '</option>').join('');
+  let current = [[], []];
+  function report() {
+    const [head, rows] = MODS[$('r-mod').value](), q = $('r-find').value.toLowerCase();
+    current = [head, rows.filter(r => !q || r.join(' ').toLowerCase().includes(q))];
+    $('r-list').innerHTML = table(current[0], current[1]);
+  }
+  $('r-mod').onchange = report; $('r-find').oninput = report;
+  $('r-print').onclick = () => print($('r-mod').value + ' report', current[0], current[1]);
+  $('r-csv').onclick = () => {
+    const csv = [current[0], ...current[1]].map(r => r.map(v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; }).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = $('r-mod').value + '.csv'; a.click();
+  };
+  async function refresh() {
+    $('v-refs').innerHTML = books().deliveries.map(d => d.dn || d.number).concat(books().grns.map(d => d.number || d.grnNumber)).map(n => '<option value="' + esc(n) + '">').join('');
+    try { keep(await cloud()); } catch (e) { /* offline: show the copy in this browser */ }
+    draw(); report();
+  }
+  document.querySelectorAll('[data-view="fleet"],[data-view="analytics"]').forEach(x => x.addEventListener('click', refresh));
+  window.addEventListener('acx-books', () => { report(); });
+  refresh();
 })();
