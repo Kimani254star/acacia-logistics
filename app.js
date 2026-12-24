@@ -792,3 +792,145 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
   box.addEventListener('input', () => { try { localStorage.setItem(key, box.value); } catch (x) {} });
   document.getElementById('rs-x').onclick = () => { pop.hidden = true; };
 })();
+
+;
+/* Same Supabase project and sign-in as Acacia Books */
+(function () {
+  const URL_ = 'https://xglsampckermarjpczdf.supabase.co/rest/v1/';
+  const KEY = 'sb_publishable_x-dPR7pzhvJgag9soW0I8w_yfKTmi6A';
+  const DATA = 'stowbay_logistics_state_v3', USER = 'stowbay_user_profile_v3', CLOUD = 'logistics_state', DIRTY = 'acx_logistics_dirty';
+  const set = Storage.prototype.setItem;
+  const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const tokens = () => read('acx_sessions') || [];
+  const headers = extra => Object.assign({ apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', 'x-acx-session': tokens().join(',') }, extra);
+  const modal = document.getElementById('auth-modal');
+  const say = m => alert(m);
+  let ready = false, timer;
+
+  async function push() {
+    const u = read(USER), value = localStorage.getItem(DATA);
+    if (!ready || !u || !u.companyId || !value) return;
+    try {
+      const r = await fetch(URL_ + 'company_state?on_conflict=company_id,key', {
+        method: 'POST', headers: headers({ Prefer: 'resolution=merge-duplicates,return=minimal' }),
+        body: JSON.stringify({ company_id: u.companyId, key: CLOUD, value, updated_at: new Date().toISOString() })
+      });
+      if (!r.ok) throw new Error(r.status);
+      localStorage.removeItem(DIRTY);
+    } catch (e) { say('Saved on this device only. Cloud sync failed (' + e.message + '). Sign in again if this continues.'); ready = false; modal.classList.remove('hidden'); }
+  }
+
+  async function pull() {
+    const u = read(USER);
+    if (!u || !u.companyId) { modal.classList.remove('hidden'); return; }
+    try {
+      const r = await fetch(URL_ + 'company_state?select=value&key=eq.' + CLOUD + '&company_id=eq.' + encodeURIComponent(u.companyId), { headers: headers() });
+      if (!r.ok) throw new Error(r.status);
+      const rows = await r.json();
+      ready = true;
+      const local = localStorage.getItem(DATA);
+      if (localStorage.getItem(DIRTY) || !rows.length) return push();
+      const cloud = typeof rows[0].value === 'string' ? rows[0].value : JSON.stringify(rows[0].value);
+      if (cloud !== local) { set.call(localStorage, DATA, cloud); location.reload(); }
+    } catch (e) { say('Could not load your cloud data (' + e.message + '). Please sign in again.'); modal.classList.remove('hidden'); }
+  }
+
+  Storage.prototype.setItem = function (k, v) {
+    set.call(this, k, v);
+    if (k === DATA && this === localStorage) { set.call(this, DIRTY, '1'); clearTimeout(timer); timer = setTimeout(push, 1000); }
+  };
+
+  async function signIn() {
+    const val = id => document.getElementById(id).value.trim();
+    const email = val('login-email').toLowerCase(), company = val('login-company').toLowerCase();
+    let rows;
+    try {
+      const r = await fetch(URL_ + 'rpc/acx_login', { method: 'POST', headers: headers(), body: JSON.stringify({ p_email: email, p_password: val('login-password'), p_company: null }) });
+      if (!r.ok) throw new Error(r.status);
+      rows = await r.json();
+    } catch (e) { return say('Could not reach the server (' + e.message + ').'); }
+    if (!rows.length) return say('Wrong email or password. Use your Acacia Books login.');
+    const nameOf = x => String((x.data || {}).companyName || (x.data || {}).company || '');
+    const row = company ? rows.find(x => nameOf(x).trim().toLowerCase() === company) : rows.length === 1 && rows[0];
+    if (!row) return say('Type your company name exactly as it is in Acacia Books.');
+    const before = read(USER), d = row.data || {};
+    if (before && before.companyId && before.companyId !== row.company_id) { localStorage.removeItem(DATA); localStorage.removeItem(DIRTY); }
+    if (row.session) set.call(localStorage, 'acx_sessions', JSON.stringify(tokens().concat(row.session).slice(-8)));
+    set.call(localStorage, USER, JSON.stringify({ name: d.name || d.fullName || email.split('@')[0], email, role: d.role || 'User', company: nameOf(row), companyId: row.company_id }));
+    location.reload();
+  }
+
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'login-form' && e.target.id !== 'register-form') return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.target.id === 'login-form') signIn();
+    else say('Create your account in Acacia Books, then sign in here with the same email, password and company name.');
+  }, true);
+
+  pull();
+})();
+
+;
+/* Floating "Install app" button */
+(function () {
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  let prompt = null;
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:95;display:flex;background:#1b5e20;color:#fff;border-radius:99px;box-shadow:0 8px 24px #0004;font:700 14px Cambria,Georgia,serif';
+  bar.innerHTML = '<button type="button" style="padding:12px 8px 12px 18px;color:inherit;background:none;border:0;font:inherit;cursor:pointer">Install app</button><button type="button" aria-label="Close" style="padding:12px 16px 12px 8px;color:inherit;background:none;border:0;cursor:pointer">✕</button>';
+  const [go, close] = bar.querySelectorAll('button');
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
+  window.addEventListener('appinstalled', () => bar.remove());
+  go.onclick = async () => {
+    if (prompt) { prompt.prompt(); await prompt.userChoice; prompt = null; return; }
+    alert('To install: on iPhone tap Share, then "Add to Home Screen". In Chrome or Edge open the menu and choose "Install app".');
+  };
+  close.onclick = () => bar.remove();
+  document.body.appendChild(bar);
+})();
+
+;
+/* Deliveries, goods received, stock and warehouses from Books (read only) */
+(function () {
+  const URL_ = 'https://xglsampckermarjpczdf.supabase.co/rest/v1/company_state';
+  const KEY = 'sb_publishable_x-dPR7pzhvJgag9soW0I8w_yfKTmi6A';
+  const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const parse = v => { for (let i = 0; i < 3 && typeof v === 'string'; i++) { try { v = JSON.parse(v); } catch (e) { return []; } } return Array.isArray(v) ? v : []; };
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const lines = x => (Array.isArray(x.items) ? x.items : []).map(i => typeof i === 'string' ? i : [i.name || i.item || i.product || i.description, i.qty ?? i.quantity ?? i.receivedQty].filter(v => v != null && v !== '').join(' × ')).join(', ');
+  let data = { deliveries: [], grns: [], stock: [], warehouses: [] }, tab = 'deliveries';
+  const tabs = {
+    deliveries: ['Deliveries', ['Number', 'Date', 'Customer', 'Items', 'Location', 'Truck', 'Driver'], x => [x.dn || x.number, x.date, x.customer, lines(x), x.location, x.truckNumber, x.driver]],
+    grns: ['Goods Received', ['Number', 'Date', 'Supplier', 'Items', 'Status'], x => [x.number || x.grnNumber, x.date, x.supplier, lines(x), x.status]],
+    stock: ['Stock', ['Item', 'SKU', 'Quantity', 'Warehouse'], x => [x.name || x.item, x.sku, x.qty ?? x.quantity, x.warehouse]],
+    warehouses: ['Warehouses', ['Name', 'Branch', 'State', 'Country'], x => [x.name || x.warehouseName, x.branch, x.state, x.country]]
+  };
+  const bar = document.getElementById('bk-tabs'), out = document.getElementById('bk-table'), status = document.getElementById('bk-status');
+  function draw() {
+    bar.innerHTML = Object.keys(tabs).map(k => `<button type="button" data-bk="${k}" class="${k === tab ? 'on' : ''}">${tabs[k][0]} (${data[k].length})</button>`).join('');
+    const [, head, row] = tabs[tab];
+    out.innerHTML = '<table><tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr>' + (data[tab].length ? data[tab].slice().reverse().map(x => '<tr>' + row(x).map(v => `<td>${esc(v)}</td>`).join('') + '</tr>').join('') : `<tr><td colspan="${head.length}">Nothing yet.</td></tr>`) + '</table>';
+  }
+  async function load() {
+    const u = read('stowbay_user_profile_v3');
+    if (!u || !u.companyId) return;
+    try {
+      const r = await fetch(URL_ + '?select=key,value&company_id=eq.' + encodeURIComponent(u.companyId) + '&or=(key.in.(deliveries,grns,warehouses),key.like.inventory_*)', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'x-acx-session': (read('acx_sessions') || []).join(',') } });
+      if (!r.ok) throw new Error(r.status);
+      const next = { deliveries: [], grns: [], stock: [], warehouses: [] };
+      (await r.json()).forEach(row => {
+        if (row.key.startsWith('inventory_')) parse(row.value).forEach(i => next.stock.push(Object.assign({}, i, { warehouse: row.key.slice(10) })));
+        else next[row.key] = parse(row.value).filter(Boolean);
+      });
+      data = next;
+      status.textContent = 'Updated ' + new Date().toLocaleTimeString() + '. Create or edit these in Acacia Books.';
+    } catch (e) { status.textContent = 'Could not load Books records (' + e.message + '). Sign in again.'; }
+    draw();
+  }
+  bar.addEventListener('click', e => { const b = e.target.closest('[data-bk]'); if (b) { tab = b.dataset.bk; draw(); } });
+  document.querySelector('[data-view="books"]').addEventListener('click', load);
+  window.addEventListener('focus', load);
+  setInterval(() => { if (!document.hidden) load(); }, 30000);
+  draw(); load();
+})();

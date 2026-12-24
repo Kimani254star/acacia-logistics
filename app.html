@@ -25,6 +25,8 @@
 
   <link rel="icon" href="favicon-32.png">
 <link rel="stylesheet" href="app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1b5e20">
 </head>
 <body class="select-none">
 
@@ -102,6 +104,7 @@
             <i data-lucide="truck" class="w-4 h-4 shrink-0"></i>
             <span class="sidebar-label hidden truncate">Shipments &amp; Orders</span>
           </button>
+          <button data-view="books" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer"><i data-lucide="clipboard-list" class="w-4 h-4 shrink-0"></i><span class="sidebar-label hidden">Deliveries &amp; Goods Received</span></button>
           <button data-view="fleet" class="nav-btn flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100/90 transition cursor-pointer">
             <i data-lucide="warehouse" class="w-4 h-4 shrink-0"></i>
             <span class="sidebar-label hidden truncate">Fleet &amp; Docks</span>
@@ -321,6 +324,7 @@
         </section>
 
         <!-- ========== VIEW 4: FLEET & DOCKS ========== -->
+        <section id="view-books" class="view-section hidden absolute inset-0 overflow-y-auto p-4 sm:p-6 bg-slate-50/95"><h2 class="text-xl font-bold">Records from Acacia Books</h2><p id="bk-status" class="text-xs text-slate-500 mb-3">Sign in to load.</p><div id="bk-tabs"></div><div id="bk-table"></div></section>
         <section id="view-fleet" class="view-section hidden absolute inset-0 overflow-y-auto p-4 sm:p-6 bg-slate-50/95">
           <div class="max-w-6xl mx-auto flex flex-col gap-5">
             <div>

@@ -131,3 +131,6 @@
 
 /* page content uses the full space between the sidebars */
 #app-main .view-section>.max-w-6xl,#app-main .view-section>.max-w-3xl{max-width:none}
+
+#bk-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}#bk-tabs button{padding:8px 14px;border-radius:8px;background:#fff;border:1px solid #e2e8f0;cursor:pointer;font-size:13px}#bk-tabs button.on{background:#1d4ed8;color:#fff}
+#bk-table{overflow-x:auto;background:#fff;border-radius:12px}#bk-table table{width:100%;border-collapse:collapse;font-size:13px}#bk-table th,#bk-table td{padding:10px 12px;text-align:left;border-bottom:1px solid #f1f5f9}
