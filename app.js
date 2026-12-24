@@ -751,11 +751,8 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
   const img = document.getElementById('warehouse-real-photo'), spots = document.getElementById('yard-hotspots');
   const bar = document.getElementById('yard-views');
   if (!img || !bar) return;
-  const views = {
-    docks: 'https://images.unsplash.com/photo-1780367261654-45395777b560?auto=format&fit=crop&w=1920&q=85',
-    aerial: 'https://images.unsplash.com/photo-1726776230760-ae81dc9d4e55?auto=format&fit=crop&w=1920&q=85',
-    gate: 'https://images.unsplash.com/photo-1720811559371-7b0ebd219127?auto=format&fit=crop&w=1920&q=85'
-  };
+  const u = id => 'https://images.unsplash.com/photo-' + id + '?auto=format&fit=crop&w=1920&q=85';
+  const views = { docks: u('1780367261654-45395777b560'), aerial: u('1726776230760-ae81dc9d4e55'), gate: u('1720811559371-7b0ebd219127') };
   let inside = img.src;
   bar.addEventListener('click', e => {
     const b = e.target.closest('[data-yard]');
@@ -782,7 +779,7 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
     const v = b.dataset.rs;
     if (v.startsWith('https')) return window.open(v, '_blank', 'noopener');
     if (v === 'org') return switchView('settings');
-    if (v === 'support') { location.href = 'mailto:adminacaciabooks@gmail.com?subject=Acacia%20Logistics%20support'; return; }
+    if (v === 'support') return document.getElementById('sup-fab').click();
     key = 'acx-logistics-' + v;
     pop.querySelector('b').textContent = titles[v];
     box.placeholder = hints[v];
@@ -891,7 +888,7 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
 })();
 
 ;
-/* Deliveries, goods received, stock and warehouses from Books (read only) */
+/* Deliveries, goods received and stock from Books (read only) */
 (function () {
   const URL_ = 'https://xglsampckermarjpczdf.supabase.co/rest/v1/company_state';
   const KEY = 'sb_publishable_x-dPR7pzhvJgag9soW0I8w_yfKTmi6A';
@@ -899,38 +896,89 @@ document.getElementById('close-auth-btn').addEventListener('click',()=>location.
   const parse = v => { for (let i = 0; i < 3 && typeof v === 'string'; i++) { try { v = JSON.parse(v); } catch (e) { return []; } } return Array.isArray(v) ? v : []; };
   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const lines = x => (Array.isArray(x.items) ? x.items : []).map(i => typeof i === 'string' ? i : [i.name || i.item || i.product || i.description, i.qty ?? i.quantity ?? i.receivedQty].filter(v => v != null && v !== '').join(' × ')).join(', ');
-  let data = { deliveries: [], grns: [], stock: [], warehouses: [] }, tab = 'deliveries';
+  let data = { deliveries: [], grns: [], stock: [], warehouses: [] };
   const tabs = {
     deliveries: ['Deliveries', ['Number', 'Date', 'Customer', 'Items', 'Location', 'Truck', 'Driver'], x => [x.dn || x.number, x.date, x.customer, lines(x), x.location, x.truckNumber, x.driver]],
     grns: ['Goods Received', ['Number', 'Date', 'Supplier', 'Items', 'Status'], x => [x.number || x.grnNumber, x.date, x.supplier, lines(x), x.status]],
-    stock: ['Stock', ['Item', 'SKU', 'Quantity', 'Warehouse'], x => [x.name || x.item, x.sku, x.qty ?? x.quantity, x.warehouse]],
-    warehouses: ['Warehouses', ['Name', 'Branch', 'State', 'Country'], x => [x.name || x.warehouseName, x.branch, x.state, x.country]]
+    stock: ['Stock', ['Item', 'SKU', 'Quantity', 'Warehouse'], x => [x.name || x.item, x.sku, x.qty ?? x.quantity, x.warehouse]]
   };
-  const bar = document.getElementById('bk-tabs'), out = document.getElementById('bk-table'), status = document.getElementById('bk-status');
+  const inv = document.querySelector('#view-inventory > div');
+  const own = Array.from(inv.children).slice(1);
+  const box = document.createElement('div');
+  box.innerHTML = '<p class="bk-status text-xs text-slate-500 mb-3"></p><input id="bk-find" placeholder="Search item, SKU or warehouse" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs mb-3"><div class="bk-table" data-t="stock"></div>';
+  inv.appendChild(box);
+  const find = box.querySelector('input');
+  const note = m => document.querySelectorAll('.bk-status').forEach(p => { p.textContent = m; });
+  const pick = document.createElement('select');
+  pick.id = 'wh-pick';
+  pick.title = 'Warehouse';
+  pick.className = 'px-2 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 cursor-pointer';
+  document.getElementById('yard-views').prepend(pick);
+  const PICK = 'acx-logistics-warehouse';
+  let chosen = localStorage.getItem(PICK) || '';
+  const kpi = document.getElementById('kpi-stock');
+  const inChosen = x => !chosen || x.warehouse === chosen;
+  function showStock() {
+    if (!data.stock.length) return;
+    const total = data.stock.filter(inChosen).reduce((n, x) => n + (Number(x.qty ?? x.quantity) || 0), 0).toLocaleString();
+    if (kpi.textContent !== total) kpi.textContent = total;
+  }
+  new MutationObserver(showStock).observe(kpi, { childList: true, characterData: true, subtree: true });
+  pick.addEventListener('change', () => { chosen = pick.value; localStorage.setItem(PICK, chosen); draw(); });
   function draw() {
-    bar.innerHTML = Object.keys(tabs).map(k => `<button type="button" data-bk="${k}" class="${k === tab ? 'on' : ''}">${tabs[k][0]} (${data[k].length})</button>`).join('');
-    const [, head, row] = tabs[tab];
-    out.innerHTML = '<table><tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr>' + (data[tab].length ? data[tab].slice().reverse().map(x => '<tr>' + row(x).map(v => `<td>${esc(v)}</td>`).join('') + '</tr>').join('') : `<tr><td colspan="${head.length}">Nothing yet.</td></tr>`) + '</table>';
+    const names = [...new Set(data.warehouses.map(w => w.name || w.warehouseName).concat(data.stock.map(x => x.warehouse)).filter(Boolean))];
+    if (chosen && names.length && !names.includes(chosen)) chosen = '';
+    pick.innerHTML = '<option value="">All warehouses</option>' + names.map(n => `<option>${esc(n)}</option>`).join('');
+    pick.value = chosen;
+    showStock();
+    document.querySelectorAll('.bk-table').forEach(out => {
+      const t = out.dataset.t, [, head, row] = tabs[t], q = t === 'stock' ? find.value.toLowerCase() : '';
+      const rows = data[t].filter(x => t !== 'stock' || inChosen(x)).reverse().map(row).filter(r => !q || r.join(' ').toLowerCase().includes(q));
+      out.innerHTML = '<table><tr>' + head.map(x => `<th>${x}</th>`).join('') + '</tr>' + (rows.length ? rows.map(r => '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>').join('') : `<tr><td colspan="${head.length}">No records found in the Books cloud for this company.</td></tr>`) + '</table>';
+    });
+    // Books stock replaces the local SKU list; the local list stays if Books has none
+    own.forEach(el => { el.style.display = data.stock.length ? 'none' : ''; });
+    find.hidden = box.querySelector('.bk-table').hidden = !data.stock.length;
   }
   async function load() {
     const u = read('stowbay_user_profile_v3');
     if (!u || !u.companyId) return;
     try {
-      const r = await fetch(URL_ + '?select=key,value&company_id=eq.' + encodeURIComponent(u.companyId) + '&or=(key.in.(deliveries,grns,warehouses),key.like.inventory_*)', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'x-acx-session': (read('acx_sessions') || []).join(',') } });
+      const r = await fetch(URL_ + '?select=key,value&company_id=eq.' + encodeURIComponent(u.companyId) + '&or=(key.in.(deliveries,grns,warehouses,inventory),key.like.inventory_*)', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'x-acx-session': (read('acx_sessions') || []).join(',') } });
       if (!r.ok) throw new Error(r.status);
       const next = { deliveries: [], grns: [], stock: [], warehouses: [] };
       (await r.json()).forEach(row => {
-        if (row.key.startsWith('inventory_')) parse(row.value).forEach(i => next.stock.push(Object.assign({}, i, { warehouse: row.key.slice(10) })));
+        if (row.key === 'inventory') parse(row.value).forEach(i => next.stock.push(i));
+        else if (row.key.startsWith('inventory_')) parse(row.value).forEach(i => next.stock.push(Object.assign({}, i, { warehouse: row.key.slice(10) })));
         else next[row.key] = parse(row.value).filter(Boolean);
       });
       data = next;
-      status.textContent = 'Updated ' + new Date().toLocaleTimeString() + '. Create or edit these in Acacia Books.';
-    } catch (e) { status.textContent = 'Could not load Books records (' + e.message + '). Sign in again.'; }
+      note('From Acacia Books: ' + next.stock.length + ' stock items, ' + next.deliveries.length + ' deliveries, ' + next.grns.length + ' goods received. Updated ' + new Date().toLocaleTimeString() + '.');
+    } catch (e) { note('Could not load Books records (' + e.message + '). Sign in again.'); }
     draw();
   }
-  bar.addEventListener('click', e => { const b = e.target.closest('[data-bk]'); if (b) { tab = b.dataset.bk; draw(); } });
-  document.querySelector('[data-view="books"]').addEventListener('click', load);
+  find.addEventListener('input', draw);
+  document.querySelectorAll('[data-view="deliveries"],[data-view="grns"],[data-view="inventory"]').forEach(x => x.addEventListener('click', load));
   window.addEventListener('focus', load);
   setInterval(() => { if (!document.hidden) load(); }, 30000);
   draw(); load();
+})();
+
+;
+/* Floating Support button */
+(function () {
+  const fab = document.createElement('button'), pop = document.createElement('div');
+  fab.id = 'sup-fab'; fab.type = 'button'; fab.textContent = '💬 Support';
+  pop.id = 'sup-pop'; pop.hidden = true;
+  const go = [['yard', 'Dashboard'], ['inventory', 'Stock'], ['deliveries', 'Deliveries'], ['grns', 'Goods Received'], ['fleet', 'Fleet & Docks'], ['settings', 'Settings']];
+  pop.innerHTML = '<div class="h"><b>Support</b><button type="button" data-x aria-label="Close">✕</button></div><p>Take me to:</p><div class="g">' + go.map(g => `<button type="button" data-go="${g[0]}">${g[1]}</button>`).join('') + '</div><p>Talk to us:</p><a href="tel:0717346231">📞 0717 346 231</a><a href="tel:0731858997">📞 0731 858 997</a><a href="mailto:adminacaciabooks@gmail.com?subject=Acacia%20Logistics%20support">✉️ Email support</a>';
+  document.body.append(fab, pop);
+  const toggle = () => { pop.hidden = !pop.hidden; };
+  fab.onclick = toggle;
+  pop.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.go) { const n = document.querySelector('.nav-btn[data-view="' + b.dataset.go + '"]'); n ? n.click() : switchView(b.dataset.go); }
+    pop.hidden = true;
+  });
 })();
