@@ -1106,34 +1106,88 @@ const SUPPORT_HTML = "<div class=\"hidden fixed bottom-20 right-4 w-96 bg-white 
     if (confirm('Remove this vehicle entry?')) change(rows => rows.filter(v => v.id !== id));
   });
 
+  const host = document.querySelector('#view-analytics > div');
+  const charts = Array.from(host.children);
   const rep = document.createElement('div');
-  rep.className = 'glass-strong rounded-2xl p-3';
-  rep.innerHTML = `<div class="flex flex-wrap gap-2 mb-2 items-center"><b class="text-sm">Module report</b><select id="r-mod" ${cls}></select><input id="r-find" placeholder="Search" ${cls}><button type="button" id="r-print" ${btn}>Print</button><button type="button" id="r-csv" ${btn}>Download CSV</button></div><div class="bk-table" id="r-list"></div>`;
-  const host = document.querySelector('#view-analytics > div'); host.insertBefore(rep, host.children[1]);
+  rep.id = 'rp';
+  rep.innerHTML = `<div class="rp-total"></div><input id="rp-q" placeholder="🔍 Search Reports..."><div class="rp-main"><nav id="rp-side"></nav><div id="rp-body"></div></div>`;
+  host.prepend(rep);
   const state = () => read('stowbay_logistics_state_v3') || {};
   const auto = list => { const h = [...new Set(list.flatMap(x => Object.keys(x).filter(k => typeof x[k] !== 'object')))]; return [h, list.map(x => h.map(k => x[k]))]; };
-  const MODS = {
-    'Deliveries': () => [['Number', 'Date', 'Customer', 'Items', 'Truck', 'Driver'], books().deliveries.map(d => [d.dn || d.number, d.date, d.customer, lines(d), d.truckNumber, d.driver])],
-    'Goods Received': () => [['Number', 'Date', 'Supplier', 'Items', 'Status'], books().grns.map(d => [d.number || d.grnNumber, d.date, d.supplier, lines(d), d.status])],
-    'Stock': () => [['Item', 'SKU', 'Quantity', 'Warehouse'], books().stock.map(x => [x.name || x.item, x.sku, x.qty ?? x.quantity, x.warehouse])],
-    'Warehouses': () => auto(books().warehouses),
-    'Shipments & Orders': () => auto(state().shipments || []),
-    'Fleet & goods': () => [COLS.map(c => c[1]), local().map(v => COLS.map(c => v[c[0]]))]
+  const itemsOf = d => (Array.isArray(d.items) ? d.items : []).map(i => typeof i === 'string' ? [i, ''] : [i.name || i.item || i.description, i.qty ?? i.quantity ?? i.receivedQty]);
+  const qty = x => Number(x.qty ?? x.quantity) || 0;
+  const group = (list, key, label) => { const m = {}; list.forEach(x => { const k = key(x) || '(blank)'; m[k] = m[k] || [0, 0]; m[k][0]++; m[k][1] += itemsOf(x).reduce((n, i) => n + (Number(i[1]) || 0), 0); }); return [[label, 'Records', 'Total quantity'], Object.entries(m).map(([k, v]) => [k, ...v])]; };
+  const stock = f => [['Item', 'SKU', 'Quantity', 'Warehouse'], books().stock.filter(f || (() => true)).map(x => [x.name || x.item, x.sku, x.qty ?? x.quantity, x.warehouse])];
+  const dels = () => [['Number', 'Date', 'Customer', 'Items', 'Truck', 'Driver'], books().deliveries.map(d => [d.dn || d.number, d.date, d.customer, lines(d), d.truckNumber, d.driver])];
+  const grns = () => [['Number', 'Date', 'Supplier', 'Items', 'Status'], books().grns.map(d => [d.number || d.grnNumber, d.date, d.supplier, lines(d), d.status])];
+  const itemRows = (list, no, who, label) => [['Number', 'Date', label, 'Item', 'Quantity'], list.flatMap(d => itemsOf(d).map(i => [no(d), d.date, d[who], ...i]))];
+  const veh = f => [COLS.map(c => c[1]), local().filter(f || (() => true)).map(v => COLS.map(c => v[c[0]]))];
+  const CATS = {
+    'Stock Reports': {
+      'Stock on Hand': () => stock(),
+      'Out of Stock': () => stock(x => qty(x) <= 0),
+      'Stock by Warehouse': () => { const m = {}; books().stock.forEach(x => { const k = x.warehouse || '(blank)'; m[k] = m[k] || [0, 0]; m[k][0]++; m[k][1] += qty(x); }); return [['Warehouse', 'Items', 'Total quantity'], Object.entries(m).map(([k, v]) => [k, ...v])]; },
+      'Warehouse List': () => auto(books().warehouses)
+    },
+    'Delivery Reports': {
+      'All Deliveries': dels,
+      'Delivered Items': () => itemRows(books().deliveries, d => d.dn || d.number, 'customer', 'Customer'),
+      'Deliveries by Customer': () => group(books().deliveries, d => d.customer, 'Customer'),
+      'Deliveries by Driver': () => group(books().deliveries, d => d.driver, 'Driver')
+    },
+    'Goods Received Reports': {
+      'All Goods Received': grns,
+      'Received Items': () => itemRows(books().grns, d => d.number || d.grnNumber, 'supplier', 'Supplier'),
+      'Receipts by Supplier': () => group(books().grns, d => d.supplier, 'Supplier')
+    },
+    'Fleet Reports': {
+      'Fleet & Goods on Board': () => veh(),
+      'Goods In Transit': () => veh(v => v.status === 'In transit'),
+      'Delivered by Fleet': () => veh(v => v.status === 'Delivered')
+    },
+    'Operations Reports': {
+      'Shipments & Orders': () => auto(state().shipments || []),
+      'Operations Charts': null
+    }
   };
-  $('r-mod').innerHTML = Object.keys(MODS).map(m => '<option>' + esc(m) + '</option>').join('');
-  let current = [[], []];
+  const ALL = Object.entries(CATS).flatMap(([c, r]) => Object.keys(r).map(n => ({ n, c, fn: r[n] })));
+  const prefs = () => read('acx-logistics-report-prefs') || { fav: [], seen: {} };
+  const savePrefs = p => localStorage.setItem('acx-logistics-report-prefs', JSON.stringify(p));
+  let openName = '', favOnly = false, current = [[], []];
+  const closed = new Set();
   function report() {
-    const [head, rows] = MODS[$('r-mod').value](), q = $('r-find').value.toLowerCase();
-    current = [head, rows.filter(r => !q || r.join(' ').toLowerCase().includes(q))];
-    $('r-list').innerHTML = table(current[0], current[1]);
+    const p = prefs(), q = $('rp-q').value.toLowerCase(), r = ALL.find(x => x.n === openName);
+    const star = n => `<button type="button" class="star" data-star="${esc(n)}">${p.fav.includes(n) ? '★' : '☆'}</button>`;
+    const link = n => `<button type="button" class="open${n === openName ? ' on' : ''}" data-open="${esc(n)}">📁 ${esc(n)}</button>`;
+    rep.querySelector('.rp-total').textContent = 'Total Reports: ' + ALL.length;
+    $('rp-side').innerHTML = '<button type="button" data-tab="fav"><b>⭐ Favorites</b></button>' + p.fav.map(n => `<div>${link(n)}${star(n)}</div>`).join('') + Object.keys(CATS).map(c => `<button type="button" class="cat" data-cat="${c}"><b>${closed.has(c) ? '▶' : '▼'} ${c}</b><small>(${Object.keys(CATS[c]).length})</small></button>` + (closed.has(c) ? '' : Object.keys(CATS[c]).map(n => `<div>${link(n)}${star(n)}</div>`).join(''))).join('');
+    charts.forEach(el => { el.style.display = r && !r.fn ? '' : 'none'; });
+    if (r) {
+      const [head, rows] = r.fn ? r.fn() : [[], []];
+      current = [head, rows.filter(row => !q || row.join(' ').toLowerCase().includes(q))];
+      $('rp-body').innerHTML = `<div class="rp-bar"><button type="button" data-tab="back">← Reports</button><b>${esc(r.n)}</b>${r.fn ? '<button type="button" data-tab="print">Print</button><button type="button" data-tab="csv">Download CSV</button>' : ''}</div>` + (r.fn ? `<div class="bk-table">${table(...current)}</div>` : '');
+      return;
+    }
+    const list = ALL.filter(x => (!favOnly || p.fav.includes(x.n)) && (x.n + ' ' + x.c).toLowerCase().includes(q));
+    $('rp-body').innerHTML = `<div class="rp-bar"><button type="button" data-tab="fav" class="${favOnly ? 'on' : ''}">⭐ Favorites (${p.fav.length})</button><button type="button" data-tab="all" class="${favOnly ? '' : 'on'}">All reports</button></div><div class="bk-table"><table><tr><th>Report Name</th><th>Category</th><th>Created By</th><th>Last Visited</th></tr>` + list.map(x => `<tr><td>${link(x.n)}</td><td>${x.c}</td><td>System Generated</td><td>${p.seen[x.n] ? new Date(p.seen[x.n]).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</td></tr>`).join('') + '</table></div>';
   }
-  $('r-mod').onchange = report; $('r-find').oninput = report;
-  $('r-print').onclick = () => print($('r-mod').value + ' report', current[0], current[1]);
-  $('r-csv').onclick = () => {
-    const csv = [current[0], ...current[1]].map(r => r.map(v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; }).join(',')).join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = $('r-mod').value + '.csv'; a.click();
-  };
+  $('rp-q').oninput = report;
+  rep.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset, p = prefs();
+    if (d.star) { p.fav = p.fav.includes(d.star) ? p.fav.filter(n => n !== d.star) : p.fav.concat(d.star); savePrefs(p); }
+    else if (d.open) { openName = d.open; $('rp-q').value = ''; p.seen[openName] = Date.now(); savePrefs(p); }
+    else if (d.cat) { closed.has(d.cat) ? closed.delete(d.cat) : closed.add(d.cat); }
+    else if (d.tab === 'fav' || d.tab === 'all') { favOnly = d.tab === 'fav'; openName = ''; }
+    else if (d.tab === 'back') openName = '';
+    else if (d.tab === 'print') return print(openName, current[0], current[1]);
+    else if (d.tab === 'csv') {
+      const csv = [current[0], ...current[1]].map(r => r.map(v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; }).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = openName + '.csv'; return a.click();
+    }
+    report();
+  });
   async function refresh() {
     $('v-refs').innerHTML = books().deliveries.map(d => d.dn || d.number).concat(books().grns.map(d => d.number || d.grnNumber)).map(n => '<option value="' + esc(n) + '">').join('');
     try { keep(await cloud()); } catch (e) { /* offline: show the copy in this browser */ }
